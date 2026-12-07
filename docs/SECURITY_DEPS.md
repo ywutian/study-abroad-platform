@@ -117,6 +117,63 @@ in `ignoreGhsas`, `CVE-2026-14257` in `.trivyignore`.)
 | `GHSA-mh99-v99m-4gvg`                        | `brace-expansion` (1.1.16, 2.1.2) | DoS via unbounded brace expansion (OOM). **No patched release exists on either line** — 1.1.16 and 2.1.2 are the newest 1.x/2.x publishes; the fix ships only in 5.0.8. Forcing everything to `>=5.0.8` resolves cleanly and then **breaks the toolchain**: 5.x drops the callable CJS default export, so `minimatch@3.1.5` (under eslint 9) throws `TypeError: expand is not a function` during glob expansion and all three `lint:*` scripts die. 1.x/2.x arrive only via `minimatch@3`/`minimatch@9`, whose patterns come from our own configs — never attacker input — so the DoS is not reachable. 5.x consumers stay pinned to 5.0.8. | `minimatch@3`/`@9` consumers (eslint 9's internals, `@sentry/node`) move to `minimatch@10+`, which uses `@isaacs/brace-expansion` (already overridden ≥5.0.1) — or 1.x/2.x get a backport. Then drop this entry, remove the `brace-expansion@^1`/`@^2` overrides, and confirm both `check-dependency-audit.ts` AND `pnpm --filter api lint` stay green. |
 | `GHSA-jmr9-qjv8-65gv`                        | `extract-zip` (2.0.1)             | Symlink-target path traversal. GitHub lists every published version (`<=2.0.1`) as affected and no patched release. The only consumer is Puppeteer's browser installer; it downloads vendor-controlled browser archives during local/CI setup and is not present in the API production image or exposed to user-supplied ZIP files.                                                                                                                                                                                                                                                                                                         | `extract-zip` publishes a patched release, or Puppeteer replaces it. Then pin/upgrade, remove this GHSA and `CVE-2026-56876` from `.trivyignore`, and confirm both dependency scanners stay green.                                                                                                                                                      |
 
+### Build tooling and `tar@7.5.24`
+
+The lockfile paths are the root CycloneDX SBOM CLI and its optional native
+SQLite build (`node-gyp` and its download cache), plus Expo CLI in the mobile
+workspace. The SBOM workflow runs on the checked-out JS repository. Expo CLI
+unpacks npm registry templates, and `node-gyp` downloads Node headers for
+native builds. These paths accept archives from the build tool supply chain.
+Website users cannot select those inputs. The API production, Web and shared
+workspace dependency graphs contain no Node `tar`. Upload routes store the
+bytes or parse supported DOCX, PDF and text; they do not feed these CLIs.
+
+The latest compatible release, `7.5.24`, fixes `CVE-2026-140242`. Each finding
+below requires archive data that the affected tool parses or extracts. The
+remaining risks include corrupt extraction, file writes through links and
+loss of availability if a build archive source is compromised.
+
+Windows WSL receipt `job-af355c203b1c4178b43ba40e0c2794cf` passed the same
+ordinary archive with `7.5.24` through the CycloneDX, Expo CLI and `node-gyp`
+call patterns. All three failed on `8.1.4` with `TypeError`. CycloneDX also
+reported `ERR_MISSING_ARGS`. The v8 API removed `sync` and Node stream
+support used by these consumers.
+
+The API image built from `759f7522` had local image ID
+`sha256:266877b5cd88bb473c148583b39c6f290e811ffe0a106326a0e07347a62a237b`.
+Windows WSL receipt `job-87cd39fc89524a088765ff885a16e5b2` verified Prisma
+`5.22.0` in the runner, no `npm`, `npx` or Node `tar`, and zero HIGH or
+CRITICAL Trivy image findings. The lockfile scans of `20ac661f` paired the
+19 entries below in receipt `job-815624f1b9464717b5d093b1a1669328`.
+
+| Trivy CVE         | OSV GHSA              | Trigger in a supplied archive                                                 |
+| ----------------- | --------------------- | ----------------------------------------------------------------------------- |
+| `CVE-2026-140229` | `GHSA-9239-v992-p74f` | Compressed archive bypasses memory-allocation limits.                         |
+| `CVE-2026-140230` | `GHSA-xm6h-2993-3ch9` | Deep symlink target exhausts memory during path reservation.                  |
+| `CVE-2026-140231` | `GHSA-9hmx-4f52-v64x` | Decompression backlog or zero-size entry backlog exhausts memory.             |
+| `CVE-2026-140234` | `GHSA-wpwg-r92p-fjjh` | NUL in an archive name causes inconsistent parsing or an async crash.         |
+| `CVE-2026-140235` | `GHSA-rgjp-p5j7-w36x` | Malformed PAX records inject or drop metadata fields.                         |
+| `CVE-2026-140236` | `GHSA-qv2w-fc3h-pm27` | Conflicting PAX sizes change archive entry boundaries.                        |
+| `CVE-2026-140238` | `GHSA-mpg7-vg3p-wc3m` | PAX metadata with embedded newlines can redirect an overwrite.                |
+| `CVE-2026-140239` | `GHSA-ffhw-4r4q-5cwv` | Global PAX link metadata bypasses strict validation.                          |
+| `CVE-2026-140240` | `GHSA-7c32-79xj-j3jp` | Archive entries exhaust memory or CPU during path reservation.                |
+| `CVE-2026-140241` | `GHSA-72fp-85cc-g945` | Zstandard input causes an uncaught error on runtimes without native support.  |
+| `CVE-2026-140244` | `GHSA-mhqm-9wj8-w7r4` | Nested symlink and parent traversal bypass extraction containment.            |
+| `CVE-2026-140245` | `GHSA-jmj2-9c5q-vw73` | A symlink entry name ending in `/.` bypasses containment.                     |
+| `CVE-2026-140246` | `GHSA-hqgx-p3r3-2cfg` | Backslash handling can redirect a symlink on non-Windows hosts.               |
+| `CVE-2026-140247` | `GHSA-gvrf-jx37-rjv5` | A parent traversal after a symlink bypasses the lexical target check.         |
+| `CVE-2026-140248` | `GHSA-6wwr-g865-f46r` | A nested symlink target escapes the extraction root.                          |
+| `CVE-2026-140249` | `GHSA-4pf9-5fpx-xmr6` | An archive symlink chain redirects a link target outside the extraction root. |
+| `CVE-2026-140250` | `GHSA-3wwj-8j6r-q339` | Chained symlinks can resolve outside the extraction directory.                |
+| `CVE-2026-140251` | `GHSA-98v3-7xjr-fg83` | A link target related to its own path deadlocks async extraction.             |
+| `CVE-2026-140252` | `GHSA-25mm-r35j-6hgm` | An extraction error stalls synchronous stream completion.                     |
+
+Review by **2027-01-06**. Remove each paired exception after a patched `7.x`
+release or when the affected consumers support a patched `8.x`. Re-run the
+build tool archive checks and both scans after upgrading. Reassess the
+exception immediately if any deployed service gains a path to Node `tar`
+or a user can influence archive inputs.
+
 ## Version pinning (One-Version Rule)
 
 Beyond CVE fixes, some packages cause **version thrash** — weeks of flip-flopping
