@@ -16,7 +16,7 @@ import {
   intlMultiplier,
   majorMultiplier,
   profileContextMultiplier,
-} from '/Users/yitianwu/Documents/study-abroad-platform/apps/api/src/modules/prediction/counselor/counselor-modifiers';
+} from '../src/modules/prediction/counselor/counselor-modifiers';
 
 const prisma = new PrismaClient();
 
