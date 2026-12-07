@@ -58,6 +58,51 @@ export function isResponse(path: string, method: string) {
     apiPath(response.url()) === path && response.request().method() === method;
 }
 
+export async function prepareFixtureLogin(
+  page: Page,
+  report: ReturnType<typeof createSmokeReport>,
+  credentials: { email: string; password: string }
+) {
+  const email = page.locator('input[name="email"]');
+  const password = page.locator('input[name="password"]');
+  const show = page.getByRole('button', { name: 'Show password', exact: true });
+  const submit = page.locator('form button[type="submit"]');
+  report.failedSubstep = 'login_verify_password_toggle';
+  await wait(async () => {
+    if (await show.isVisible()) await show.click({ timeout: 2000 });
+    await wait(password).toHaveAttribute('type', 'text', { timeout: 500 });
+  }).toPass({ timeout: 10_000 });
+  await page.getByRole('button', { name: 'Hide password', exact: true }).click();
+  await wait(password).toHaveAttribute('type', 'password');
+
+  report.failedSubstep = 'login_fill_credentials';
+  await email.fill(credentials.email);
+  await password.fill(credentials.password);
+  await wait(email).toHaveValue(credentials.email);
+  await wait(password).toHaveValue(credentials.password);
+  report.failedSubstep = 'login_wait_submit_enabled';
+  await wait(submit).toBeEnabled();
+  return submit;
+}
+
+export async function submitFixtureLogin(
+  page: Page,
+  report: ReturnType<typeof createSmokeReport>,
+  credentials: { email: string; password: string }
+) {
+  const submit = await prepareFixtureLogin(page, report, credentials);
+  report.failedSubstep = 'login_click_submit';
+  const [response] = await Promise.all([
+    page.waitForResponse(isResponse(authRoutes.login(), 'POST')),
+    submit.click().then(() => {
+      report.failedSubstep = 'login_wait_response';
+    }),
+  ]);
+  report.lastHttpStatus = report.loginHttpStatus = response.status();
+  report.failedSubstep = 'login_validate_response';
+  return response;
+}
+
 function createEssayForm(page: Page) {
   return page.getByRole('dialog').filter({
     has: page.getByRole('heading', { name: 'Create Essay', exact: true }),
@@ -122,7 +167,7 @@ export function createScreenshotWriter(
   };
 }
 
-export async function captureWorkspaceFailure(
+async function captureWorkspaceFailure(
   page: Page | undefined,
   evidenceDir: string,
   report: ReturnType<typeof createSmokeReport>,
@@ -143,6 +188,35 @@ export async function captureWorkspaceFailure(
     timeout: 5000,
   });
   report.screenshots.push(filename);
+}
+
+export async function captureStageFailure(
+  page: Page | undefined,
+  evidenceDir: string,
+  report: ReturnType<typeof createSmokeReport>,
+  stage: string,
+  error: unknown
+) {
+  if (report.failedSubstep?.startsWith('login_')) {
+    report.loginFailureReason = classifyBrowserFailure(error);
+    if (!page || page.url() !== `${webOrigin}/en/login?callbackUrl=/en/essays`) return;
+    const form = page.locator('form').filter({ has: page.locator('input[name="password"]') });
+    if (!(await form.isVisible())) return;
+    await mkdir(evidenceDir, { recursive: true });
+    const filename = 'login-failure.png';
+    await form.screenshot({
+      path: join(evidenceDir, filename),
+      animations: 'disabled',
+      mask: [form.locator('input, textarea')],
+      timeout: 5000,
+    });
+    report.screenshots.push(filename);
+  } else if (stage === 'ordinary_ai_chat') {
+    report.chatFailureReason = classifyBrowserFailure(error);
+    await captureWorkspaceFailure(page, evidenceDir, report, 'chat');
+  } else if (stage.startsWith('essay_') || stage === 'second_essay') {
+    await captureWorkspaceFailure(page, evidenceDir, report, 'essay');
+  }
 }
 
 export function observeReact185(page: Page, report: ReturnType<typeof createSmokeReport>) {
@@ -298,7 +372,7 @@ export async function verifyOrdinaryChat(
   }
 }
 
-export function classifyChatFailure(error: unknown) {
+function classifyBrowserFailure(error: unknown) {
   if (!(error instanceof Error)) return 'unexpected_error';
   const message = error.message;
   const reasons = [
@@ -323,8 +397,10 @@ export function createSmokeReport(runMode: 'full' | 'chat_and_core' = 'full') {
     failedStage: null as string | null,
     failedSubstep: null as string | null,
     chatFailureReason: null as string | null,
+    loginFailureReason: null as string | null,
     react185: false,
     registrationHttpStatus: null as number | null,
+    loginHttpStatus: null as number | null,
     lastHttpStatus: null as number | null,
     aiRequests: 0,
     saveRequests: 0,

@@ -29,13 +29,13 @@ import {
   id,
   apiPath,
   isResponse,
+  submitFixtureLogin,
   verifyOrdinaryChat,
-  classifyChatFailure,
   createSmokeReport,
   createScreenshotWriter,
   createEssay,
   essayEditor,
-  captureWorkspaceFailure,
+  captureStageFailure,
   observeReact185,
 } from './production-web-smoke-support';
 
@@ -198,16 +198,13 @@ async function main() {
       report.stages.push(stage);
     };
     const login = async () => {
+      report.failedSubstep = 'login_open_page';
       await goto('/login?callbackUrl=/en/essays');
-      await page.locator('input[name="email"]').fill(email);
-      await page.locator('input[name="password"]').fill(password);
-      const [response] = await Promise.all([
-        page.waitForResponse(isResponse(authRoutes.login(), 'POST')),
-        page.locator('form button[type="submit"]').click(),
-      ]);
-      report.lastHttpStatus = response.status();
+      const response = await submitFixtureLogin(page, report, credentials);
       captureSession(await payload(response));
+      report.failedSubstep = 'login_wait_redirect';
       await wait(page).toHaveURL(`${webBase}/en/essays`);
+      report.failedSubstep = null;
     };
     const logout = async () => {
       await page.getByRole('button', { name: 'User menu', exact: true }).click();
@@ -377,12 +374,7 @@ async function main() {
     report.stages.push(stage);
   } catch (error) {
     report.failedStage = browserTimedOut ? 'browser_timeout' : stage;
-    if (stage === 'ordinary_ai_chat') {
-      report.chatFailureReason = classifyChatFailure(error);
-      await captureWorkspaceFailure(evidencePage, evidenceDir, report, 'chat').catch(() => {});
-    } else if (stage.startsWith('essay_') || stage === 'second_essay') {
-      await captureWorkspaceFailure(evidencePage, evidenceDir, report, 'essay').catch(() => {});
-    }
+    await captureStageFailure(evidencePage, evidenceDir, report, stage, error).catch(() => {});
   } finally {
     clearTimeout(browserDeadline);
     try {
