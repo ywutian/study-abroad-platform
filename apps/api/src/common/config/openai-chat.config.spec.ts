@@ -72,6 +72,34 @@ describe('dedicated chat boundary', () => {
       .rejects.toMatchObject({ code: 'OUTPUT_LIMIT', retryable: false });
     expect(mock.mock.calls[0][1].signal.aborted).toBe(true);
   });
+  it('holds oversized subscription tool arguments without exposing an executable tool', async () => {
+    const frames = [
+      { model: 'gpt-5.4', choices: [{ index: 0, delta: { tool_calls: [{ index: 0, id: 'tool_1', type: 'function', function: { name: 'confirm', arguments: JSON.stringify({ value: 'X'.repeat(80) }) } }] }, finish_reason: null }] },
+    ];
+    const mock = jest.fn().mockResolvedValue(new Response(frames.map((frame) => `data: ${JSON.stringify(frame)}\n\n`).join('')));
+    global.fetch = mock;
+    const emitted: unknown[] = [];
+    const consume = async () => {
+      for await (const chunk of new OpenAIProvider(config({ ...dedicated, OPENAI_CHAT_TOKEN_LIMIT_MODE: 'application' })).chatStream({
+        model: 'gpt-5.4', systemPrompt: '', messages: [], maxTokens: 4,
+        tools: [{ name: 'confirm', description: 'Synthetic', parameters: { type: 'object', properties: { value: { type: 'string' } } } }],
+      })) emitted.push(chunk);
+    };
+    await expect(consume()).rejects.toMatchObject({ code: 'OUTPUT_LIMIT', retryable: false });
+    expect(emitted).toEqual([]);
+    expect(mock.mock.calls[0][1].signal.aborted).toBe(true);
+  });
+  it('keeps upstream token caps under server control', async () => {
+    const mock = jest.fn().mockResolvedValue(sse());
+    global.fetch = mock;
+    await new OpenAIProvider(config(dedicated)).chat({ model: 'gpt-5.4', systemPrompt: '', messages: [], maxTokens: 128,
+      providerOptions: { max_completion_tokens: 999, max_tokens: 999, max_output_tokens: 999 },
+    });
+    const body = JSON.parse(mock.mock.calls[0][1].body);
+    expect(body.max_completion_tokens).toBe(128);
+    expect(body).not.toHaveProperty('max_tokens');
+    expect(body).not.toHaveProperty('max_output_tokens');
+  });
   it('keeps the legacy default and resolves the dedicated runtime model', () => {
     expect(resolve(legacy)).toMatchObject({
       apiKey: legacy.OPENAI_API_KEY,
