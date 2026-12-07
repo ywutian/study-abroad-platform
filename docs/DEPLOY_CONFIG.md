@@ -18,7 +18,7 @@ workflow"_. The shared values kept drifting because nothing tied them together.
 | `regionSecret`                       | `GCP_REGION`                                         | every `--region` (via `${{ secrets.GCP_REGION }}`) |
 | `projectSecret`                      | `GCP_PROJECT_ID`                                     | project id                                         |
 | `llm.provider` / `model` / `baseUrl` | `openai` / `gpt-4o-mini` / official OpenAI API       | staging and legacy fallback                        |
-| `llm.productionChat`                 | `gpt-5.4` / relay `/openai/v1` / `lumni-relay-api-key:1` / SSE | production chat and domain LLM calls               |
+| `llm.productionChat`                 | `gpt-6-luna` / relay `/openai/v1` / `lumni-relay-api-key:1` / SSE | production chat and domain LLM calls               |
 | `llm.productionEmbeddingBaseUrl`     | existing production endpoint                         | preserve production embedding configuration        |
 | `services.prod` / `services.staging` | `study-abroad-api` / `study-abroad-api-staging`      | `gcloud run deploy` target                         |
 
@@ -31,7 +31,7 @@ Production chat uses the application-specific `lumni-production` relay key. The
 key has access to the existing service pools, with no individual upstream account
 binding. The relay retains account scheduling, availability and quota controls;
 upstream tokens never enter the application. Its value lives only in Secret
-Manager. Chat reasoning is explicitly `none` for bounded interactive requests.
+Manager. Chat leaves reasoning effort to the verified upstream default.
 Use the existing live contract probe below on an authorised execution node.
 The application runtime, CI and container use Node 24 with pnpm 10.22.0.
 
@@ -251,10 +251,10 @@ The approved production chat configuration uses `OPENAI_CHAT_API_KEY`,
 configuration fails startup; it never falls back to an embedding key for a chat
 endpoint. Omitting all dedicated settings preserves the old path.
 `OPENAI_CHAT_TRANSPORT=sse` uses the strict SSE parser for ordinary and streaming
-calls to `gpt-5.4` at `https://claude-relay.liziqiao.com/openai/v1`, including exact
+calls to `gpt-6-luna` at `https://claude-relay.liziqiao.com/openai/v1`, including exact
 response model and usage validation. The secret is `lumni-relay-api-key:1`.
-`OPENAI_CHAT_REASONING_EFFORT=none` avoids hidden reasoning consuming an interactive
-request's budget. Native Claude and task routing remain off.
+Reasoning effort is omitted for the verified subscription model. Native Claude
+and task routing remain off.
 
 The owner authorised subscription account routing with
 `OPENAI_CHAT_TOKEN_LIMIT_MODE=application`. This opt-in requires SSE and omits

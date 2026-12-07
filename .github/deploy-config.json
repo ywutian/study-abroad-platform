@@ -12,12 +12,11 @@
     "productionEmbeddingSecret": "openai-platform-api-key",
     "productionEmbeddingSecretVersion": 2,
     "productionChat": {
-      "model": "gpt-5.4",
+      "model": "gpt-6-luna",
       "baseUrl": "https://claude-relay.liziqiao.com/openai/v1",
       "secret": "lumni-relay-api-key",
       "secretVersion": 1,
       "transport": "sse",
-      "reasoningEffort": "none",
       "tokenLimitMode": "application"
     }
   },

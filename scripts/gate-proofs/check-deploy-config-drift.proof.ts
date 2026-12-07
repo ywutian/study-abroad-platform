@@ -50,6 +50,7 @@ export async function prove(): Promise<void> {
         secretVersion: number;
         reasoningEffort?: string;
         tokenLimitMode: string;
+        transport: string;
       };
     };
   };
@@ -99,8 +100,8 @@ export async function prove(): Promise<void> {
       '.github/workflows/ci.yml',
       (s) =>
         s.replace(
-          'OPENAI_CHAT_TRANSPORT=sse|',
-          'OPENAI_CHAT_TRANSPORT=sse|OPENAI_CHAT_REASONING_EFFORT=none|'
+          `OPENAI_CHAT_TRANSPORT=${chat.transport}|`,
+          `OPENAI_CHAT_TRANSPORT=${chat.transport}|OPENAI_CHAT_REASONING_EFFORT=none|`
         ),
       () =>
         expectFired(
