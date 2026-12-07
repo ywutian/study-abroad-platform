@@ -58,12 +58,11 @@ function EssayWorkspace() {
       <EssayFormDialog
         isFormOpen={mgr.isFormOpen}
         setIsFormOpen={mgr.setIsFormOpen}
-        selectedEssay={mgr.selectedEssay}
+        isEditing={mgr.formEssayId !== null}
         essayForm={mgr.essayForm}
         onSubmit={mgr.handleSubmit}
         isSaving={mgr.isSaving}
         getWordCount={mgr.getWordCount}
-        essayPromptId={mgr.essayPromptId}
         onEssayPromptIdChange={mgr.setEssayPromptId}
         initialSchoolId={mgr.initialSchoolId}
         autoOpenPromptSelector={mgr.autoOpenPromptSelector}

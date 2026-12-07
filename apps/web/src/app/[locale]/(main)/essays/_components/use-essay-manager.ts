@@ -54,6 +54,7 @@ export function useEssayManager(
 
   const [selectedEssay, setSelectedEssay] = useState<Essay | null>(null);
   const [isFormOpen, setIsFormOpen] = useState(false);
+  const [formEssayId, setFormEssayId] = useState<string | null>(null);
 
   // Fetch prompt data when navigated with promptId
   const { data: initialPrompt } = useQuery({
@@ -74,6 +75,7 @@ export function useEssayManager(
   // Auto-open create form when navigated with schoolId (but not promptId — that has its own effect)
   useEffect(() => {
     if (initialSchoolId && !initialPromptId) {
+      setFormEssayId(null);
       setIsFormOpen(true);
     }
   }, [initialSchoolId, initialPromptId]);
@@ -85,6 +87,7 @@ export function useEssayManager(
   // navigates away and back without these params, we leave things alone.
   useEffect(() => {
     if (initialPromptText && !initialPromptId) {
+      setFormEssayId(null);
       setIsFormOpen(true);
       essayForm.setValue('prompt', initialPromptText);
     }
@@ -121,6 +124,7 @@ export function useEssayManager(
   // Auto-fill form when navigated with promptId and prompt data loads
   useEffect(() => {
     if (initialPrompt && initialPromptId) {
+      setFormEssayId(null);
       setIsFormOpen(true);
       setEssayPromptId(initialPromptId);
       const typeLabel = initialPrompt.type || '';
@@ -274,26 +278,20 @@ export function useEssayManager(
   // Handlers
   const getWordCount = (text?: string | null) => (text ?? '').split(/\s+/).filter(Boolean).length;
 
-  const handleCreate = () => {
+  const openCreateForm = (showPromptSelector: boolean) => {
     essayForm.reset({ title: '', prompt: '', content: '' });
-    setSelectedEssay(null);
+    setFormEssayId(null);
     setEssayPromptId(null);
-    setAutoOpenPromptSelector(false);
-    setIsFormOpen(true);
-  };
-
-  const handleCreateFromPrompt = () => {
-    essayForm.reset({ title: '', prompt: '', content: '' });
-    setSelectedEssay(null);
-    setEssayPromptId(null);
-    setAutoOpenPromptSelector(true);
+    setAutoOpenPromptSelector(showPromptSelector);
     setIsFormOpen(true);
   };
 
   const handleEdit = (essay: Essay) => {
     essayForm.reset({ title: essay.title, prompt: essay.prompt || '', content: essay.content });
     setSelectedEssay(essay);
+    setFormEssayId(essay.id);
     setEssayPromptId(essay.essayPromptId ?? null);
+    setAutoOpenPromptSelector(false);
     setIsFormOpen(true);
   };
 
@@ -309,8 +307,8 @@ export function useEssayManager(
       content: values.content,
       essayPromptId: essayPromptId || undefined,
     };
-    if (selectedEssay) {
-      updateMutation.mutate({ id: selectedEssay.id, data });
+    if (formEssayId !== null) {
+      updateMutation.mutate({ id: formEssayId, data });
     } else {
       // Gallery → Workbench attribution (PR 2 · §E). Only set on first
       // create; the inspiration is a creation-time fact and we don't
@@ -433,11 +431,12 @@ export function useEssayManager(
     // Form dialogs
     isFormOpen,
     setIsFormOpen,
+    formEssayId,
     isDeleteOpen,
     setIsDeleteOpen,
     essayToDelete,
-    handleCreate,
-    handleCreateFromPrompt,
+    handleCreate: () => openCreateForm(false),
+    handleCreateFromPrompt: () => openCreateForm(true),
     autoOpenPromptSelector,
     handleEdit,
     handleDelete,

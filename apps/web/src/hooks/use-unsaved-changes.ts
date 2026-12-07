@@ -3,6 +3,16 @@
 import { useEffect, useCallback, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
+const UNSAVED_NAVIGATION_EVENT = 'app:before-navigation';
+
+/** Lets programmatic navigation honour the currently mounted draft guard. */
+export function confirmUnsavedNavigation(): boolean {
+  return (
+    typeof window === 'undefined' ||
+    window.dispatchEvent(new Event(UNSAVED_NAVIGATION_EVENT, { cancelable: true }))
+  );
+}
+
 interface UseUnsavedChangesOptions {
   message?: string;
   enabled?: boolean;
@@ -29,6 +39,10 @@ export function useUnsavedChanges(hasChanges: boolean, options: UseUnsavedChange
     const handleBeforeUnload = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = true;
+    };
+
+    const handleNavigation = (event: Event) => {
+      if (!event.defaultPrevented && !window.confirm(message)) event.preventDefault();
     };
 
     const handlePopState = (event: PopStateEvent) => {
@@ -68,11 +82,13 @@ export function useUnsavedChanges(hasChanges: boolean, options: UseUnsavedChange
     };
 
     window.addEventListener('beforeunload', handleBeforeUnload);
+    window.addEventListener(UNSAVED_NAVIGATION_EVENT, handleNavigation);
     window.addEventListener('popstate', handlePopState, true);
     if (guardLinks) document.addEventListener('click', handleLinkClick, true);
 
     return () => {
       window.removeEventListener('beforeunload', handleBeforeUnload);
+      window.removeEventListener(UNSAVED_NAVIGATION_EVENT, handleNavigation);
       window.removeEventListener('popstate', handlePopState, true);
       if (guardLinks) document.removeEventListener('click', handleLinkClick, true);
     };

@@ -22,10 +22,14 @@ export const essayAiKeys = {
   history: (essayId: string) => [...essayAiKeys.all, 'history', essayId] as const,
 };
 
-export function useEssayReview(onSuccess?: (data: EssayReview) => void) {
+type EssayReviewRequest = { essayId: string; schoolName?: string; major?: string };
+
+export function useEssayReview(
+  onSuccess?: (data: EssayReview, request: EssayReviewRequest) => void
+) {
   return useMutation({
     // @cache-invalidation-allowed: AI generation hook — returns generated content to the caller's onSuccess; mutates no cached list/detail
-    mutationFn: (data: { essayId: string; schoolName?: string; major?: string }) =>
+    mutationFn: (data: EssayReviewRequest) =>
       apiClient.post<EssayReview>(essayAiRoutes.review(), data, {
         timeout: AI_TIMEOUTS.AI_REQUEST,
         directApi: true,
@@ -50,14 +54,21 @@ export function useEssayPolish(onSuccess?: (data: PolishResult) => void) {
   });
 }
 
-export function useEssaySuggestEdits(onSuccess?: (data: EssaySuggestEditsResult) => void) {
+type EssaySuggestEditsRequest = {
+  essayId: string;
+  style?: 'formal' | 'vivid' | 'concise';
+  focus?: string;
+};
+
+export function useEssaySuggestEdits(
+  onSuccess?: (
+    data: EssaySuggestEditsResult,
+    request: EssaySuggestEditsRequest
+  ) => void | Promise<void>
+) {
   return useMutation({
-    // @cache-invalidation-allowed: AI generation hook — returns generated content to the caller's onSuccess (essay-workbench refetches suggestions/revisions there); mutates no cached list/detail here
-    mutationFn: (data: {
-      essayId: string;
-      style?: 'formal' | 'vivid' | 'concise';
-      focus?: string;
-    }) =>
+    // @cache-invalidation-allowed: The workbench refreshes the originating essay's suggestions and revisions.
+    mutationFn: (data: EssaySuggestEditsRequest) =>
       apiClient.post<EssaySuggestEditsResult>(essayAiRoutes.suggestEdits(), data, {
         timeout: AI_TIMEOUTS.AI_REQUEST,
         directApi: true,
