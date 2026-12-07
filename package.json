@@ -257,7 +257,9 @@
         "GHSA-4pf9-5fpx-xmr6",
         "GHSA-3wwj-8j6r-q339",
         "GHSA-98v3-7xjr-fg83",
-        "GHSA-25mm-r35j-6hgm"
+        "GHSA-25mm-r35j-6hgm",
+        "GHSA-343g-5v7x-x325",
+        "GHSA-5qxq-cgm8-6j7r"
       ]
     },
     "patchedDependencies": {
