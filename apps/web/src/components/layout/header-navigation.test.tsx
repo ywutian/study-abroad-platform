@@ -10,7 +10,10 @@ import { setAuthFromLogin, useAuthStore } from '@/stores/auth';
 import { HeaderActions } from './header';
 
 const route = vi.hoisted(() => ({ replace: vi.fn() }));
-vi.mock('next/navigation', () => ({ useParams: () => ({ locale: 'en' }) }));
+vi.mock('next/navigation', () => ({
+  useParams: () => ({ locale: 'en' }),
+  useRouter: () => route,
+}));
 vi.mock('@/lib/i18n/navigation', () => ({
   Link: 'a',
   usePathname: () => '/essays',
