@@ -31,6 +31,7 @@ import {
   apiPath,
   isResponse,
   observeChat,
+  chatDisplayPrefix,
   createSmokeReport,
   createEssay,
   essayEditor,
@@ -357,7 +358,7 @@ async function main() {
     await page
       .getByPlaceholder('Type your question...', { exact: true })
       .fill(
-        'In one short sentence, explain how an application calendar helps a student. Do not use tools or change any data.'
+        'In one short plain-text sentence, explain how an application calendar helps a student. Do not use tools or change any data.'
       );
     const observation = await observeChat(page);
     const stream = await runAi(page, chatPath, () =>
@@ -367,8 +368,9 @@ async function main() {
     await page.waitForFunction((result) => result.finished, observation, { timeout: 120_000 });
     const { done, forbidden, answer } = await observation.jsonValue();
     await observation.dispose();
-    check(done && !forbidden && answer.trim().length >= 12);
-    await wait(page.locator('.prose:visible').last()).toContainText(answer.trim().slice(0, 24));
+    const displayPrefix = chatDisplayPrefix(answer);
+    check(done && !forbidden && displayPrefix.length >= 12);
+    await wait(page.locator('.prose:visible').last()).toContainText(displayPrefix);
     await wait(page.getByRole('button', { name: 'Stop generating' })).toBeHidden();
     check(report.aiRequests === 3 && !browserGuardRejected);
     report.stages.push(stage);
