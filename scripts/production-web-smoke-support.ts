@@ -68,17 +68,6 @@ export function essayEditor(page: Page) {
   return page.getByPlaceholder('Start writing...', { exact: true }).filter({ visible: true });
 }
 
-async function finishEssayFormTour(page: Page) {
-  const guide = page.locator('.driver-popover');
-  await wait(guide).toBeVisible();
-  const advance = guide.locator('.driver-popover-next-btn');
-  for (const label of ['Next', 'Done']) {
-    await wait(advance).toHaveText(label);
-    await advance.click();
-  }
-  await wait(guide).toBeHidden();
-}
-
 export async function fillEssayForm(
   page: Page,
   report: ReturnType<typeof createSmokeReport>,
@@ -90,12 +79,6 @@ export async function fillEssayForm(
   const form = createEssayForm(page);
   report.failedSubstep = 'show_essay_form';
   await wait(form).toBeVisible();
-  // The acceptance run begins in a fresh browser profile, so the first form starts a tour.
-  if (!report.essayFormTourCompleted) {
-    report.failedSubstep = 'finish_essay_form_tour';
-    await finishEssayFormTour(page);
-    report.essayFormTourCompleted = true;
-  }
   report.failedSubstep = 'fill_essay_title';
   await form.getByPlaceholder('Enter essay title').fill(title);
   report.failedSubstep = 'fill_essay_content';
@@ -126,6 +109,17 @@ export async function createEssay(
   await wait(essayEditor(page)).toHaveValue(content);
   report.failedSubstep = null;
   return essayId;
+}
+
+export function createScreenshotWriter(
+  evidenceDir: string,
+  report: ReturnType<typeof createSmokeReport>
+) {
+  return async (target: ReturnType<Page['locator']>, filename: string) => {
+    await mkdir(evidenceDir, { recursive: true });
+    await target.screenshot({ path: join(evidenceDir, filename), animations: 'disabled' });
+    report.screenshots.push(filename);
+  };
 }
 
 export async function captureEssayFailure(
@@ -260,7 +254,6 @@ export function createSmokeReport() {
     failedStage: null as string | null,
     failedSubstep: null as string | null,
     react185: false,
-    essayFormTourCompleted: false,
     registrationHttpStatus: null as number | null,
     lastHttpStatus: null as number | null,
     aiRequests: 0,
