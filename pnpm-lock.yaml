@@ -77,6 +77,8 @@ overrides:
   query-string@7.1.3>decode-uri-component: 0.5.1
   react-native-markdown-display@7.0.2>markdown-it: 14.3.3
 
+packageExtensionsChecksum: sha256-mhuq9t32yhyEZ7r71//WXrQsINQrArc+8epfaZfej4k=
+
 patchedDependencies:
   query-string@7.1.3:
     hash: 7b2474ec19e383f98e0015d9724e65d0719e74d19c15253c544118b422a5b626
@@ -624,7 +626,7 @@ importers:
         version: 3.2.2(react@19.2.3)
       '@hookform/resolvers':
         specifier: 5.2.2
-        version: 5.2.2(react-hook-form@7.71.1(react@19.2.3))
+        version: 5.2.2(react-hook-form@7.71.1(react@19.2.3))(zod@4.6.6)
       '@radix-ui/react-accordion':
         specifier: ^1.2.12
         version: 1.2.12(@types/react-dom@19.2.3(@types/react@19.1.17))(@types/react@19.1.17)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
@@ -2783,6 +2785,10 @@ packages:
     resolution: {integrity: sha512-A/IxlMLShx3KjV/HeTcTfaMxdwy690+L/ZADoeaTltLx+CVuzkeVIPuybK3jrRfw7YZnmdKsVVHAlEPIAEUNlA==}
     peerDependencies:
       react-hook-form: ^7.55.0
+      zod: 4.6.6
+    peerDependenciesMeta:
+      zod:
+        optional: true
 
   '@humanfs/core@0.19.1':
     resolution: {integrity: sha512-5DyQ4+1JEUzejeK1JGICcideyfUbGixgS9jNgex5nqkW+cY7WZhxBigmieN5Qnw9ZosSNVC9KQKyb+GUaGyKUA==}
@@ -19005,10 +19011,12 @@ snapshots:
     dependencies:
       hono: 4.12.26
 
-  '@hookform/resolvers@5.2.2(react-hook-form@7.71.1(react@19.2.3))':
+  '@hookform/resolvers@5.2.2(react-hook-form@7.71.1(react@19.2.3))(zod@4.6.6)':
     dependencies:
       '@standard-schema/utils': 0.3.0
       react-hook-form: 7.71.1(react@19.2.3)
+    optionalDependencies:
+      zod: 4.6.6
 
   '@humanfs/core@0.19.1': {}
 
