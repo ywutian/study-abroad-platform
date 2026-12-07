@@ -5,6 +5,7 @@ import type {
   SchoolTestingPolicy,
 } from '@study-abroad/shared';
 import {
+  readStoredPercentRate,
   toLegacyTestOptionalFlag,
   toSchoolFieldSource,
 } from '@study-abroad/shared/utils';
@@ -34,6 +35,7 @@ function normalizeRankingSourceForDisplay(source: unknown): unknown {
 export type SchoolWithPresentation<T> = T & {
   fieldSources: SchoolFieldSources;
   communityRatingSummary: SchoolCommunityRatingSummary;
+  retentionRateUnit?: 'percent';
 };
 
 export function createEmptyCommunitySummary(): SchoolCommunityRatingSummary {
@@ -72,6 +74,7 @@ export function enrichSchoolPresentation<
   ) => SchoolPublicMedia,
 ): SchoolWithPresentation<T> {
   const { mediaAssets, ...schoolBase } = school;
+  const retentionRate = readStoredPercentRate(schoolBase.retentionRate);
   const metadata = {
     ...toRecord(schoolBase.metadata),
     provenance: buildNormalizedSchoolProvenance(schoolBase),
@@ -99,6 +102,8 @@ export function enrichSchoolPresentation<
     programRates: schoolBase.programRates ?? null,
     graduationRate:
       clampPercentRate(schoolBase.graduationRate) ?? schoolBase.graduationRate,
+    retentionRate: retentionRate ?? schoolBase.retentionRate,
+    retentionRateUnit: retentionRate === undefined ? undefined : 'percent',
     testingPolicy,
     testOptional: toLegacyTestOptionalFlag({
       testingPolicy,

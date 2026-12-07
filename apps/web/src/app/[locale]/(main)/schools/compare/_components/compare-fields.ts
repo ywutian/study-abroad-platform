@@ -1,4 +1,5 @@
 import type { useTranslations } from 'next-intl';
+import { getSchoolRetentionRate } from '@/components/features/schools/school-display-utils';
 import { formatAcceptanceRate } from '@/lib/utils';
 import { normalizeRankingSource } from '@/lib/utils/ranking';
 import type { CompareField } from './types';
@@ -204,7 +205,7 @@ export function buildFields(
     {
       key: 'retentionRate',
       labelKey: 'fields.retentionRate',
-      getValue: (s) => s.retentionRate,
+      getValue: getSchoolRetentionRate,
       format: rawPct,
       best: 'higher',
     },

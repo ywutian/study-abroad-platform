@@ -4,7 +4,7 @@ import { NextIntlClientProvider, useFormatter, useTranslations } from 'next-intl
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import messages from '@/messages/en.json';
 import { TimelineItem } from './timeline-item';
-import { formatDate, formatDaysUntil, getDaysUntil } from './timeline.helpers';
+import { formatDate, formatDaysUntil } from './timeline.helpers';
 
 function SchoolApplicationTimeline() {
   const formatter = useFormatter();
@@ -33,7 +33,6 @@ function SchoolApplicationTimeline() {
       timelineDetailLoading={false}
       toggleTaskMutation={toggleTaskMutation}
       formatDate={(date) => formatDate(date, formatter)}
-      getDaysUntil={getDaysUntil}
       formatDaysUntil={(days) => formatDaysUntil(days, t)}
       getStatusBadge={() => null}
       getRoundBadge={() => null}

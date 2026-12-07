@@ -19,7 +19,6 @@ export function TimelineTabs({
   schoolsWithoutTimeline,
   generateTimelineMutation,
   formatDate,
-  getDaysUntil,
   formatDaysUntil,
   getStatusBadge,
   getRoundBadge,
@@ -59,7 +58,6 @@ export function TimelineTabs({
                 timelineDetailLoading={timelineDetailLoading}
                 toggleTaskMutation={toggleTaskMutation}
                 formatDate={formatDate}
-                getDaysUntil={getDaysUntil}
                 formatDaysUntil={formatDaysUntil}
                 getRoundBadge={getRoundBadge}
                 getStatusBadge={getStatusBadge}

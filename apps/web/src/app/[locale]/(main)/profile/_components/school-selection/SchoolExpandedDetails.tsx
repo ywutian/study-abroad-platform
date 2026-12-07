@@ -5,6 +5,7 @@ import { useTranslations, useLocale } from 'next-intl';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Badge } from '@/components/ui/badge';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { useHydrated } from '@/hooks/use-hydration';
 import { cn } from '@/lib/utils';
 import {
   daysUntilSchoolCalendarDate,
@@ -37,6 +38,7 @@ export const SchoolExpandedDetails = memo(function SchoolExpandedDetails({
 }: SchoolExpandedDetailsProps) {
   const t = useTranslations();
   const locale = useLocale();
+  const isHydrated = useHydrated();
 
   return (
     <AnimatePresence>
@@ -59,7 +61,9 @@ export const SchoolExpandedDetails = memo(function SchoolExpandedDetails({
                 <div className="flex flex-wrap gap-1.5">
                   {school.deadlines.map((dl) => {
                     const deadline = new Date(dl.applicationDeadline);
-                    const daysUntil = daysUntilSchoolCalendarDate(deadline);
+                    const daysUntil = isHydrated
+                      ? daysUntilSchoolCalendarDate(deadline)
+                      : null;
                     const isUrgent = daysUntil != null && daysUntil > 0 && daysUntil <= 30;
                     const isPast = daysUntil != null && daysUntil < 0;
                     const isSelected = school.round === dl.round;

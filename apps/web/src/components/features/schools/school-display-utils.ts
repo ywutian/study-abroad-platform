@@ -4,11 +4,24 @@ import type {
   SchoolFieldSources,
   TrustTier,
 } from '@study-abroad/shared';
+import { readStoredPercentRate } from '@study-abroad/shared/utils';
 
 function normalizeGrade(grade?: string | null): string | undefined {
   if (!grade) return undefined;
   const normalized = grade.trim();
   return normalized || undefined;
+}
+
+export function getSchoolRetentionRate(school: {
+  retentionRate?: number | string | null;
+  retentionRateUnit?: 'percent';
+}): number | undefined {
+  // Older responses mix fractions and percentages. The unit on newer ones
+  // preserves true percentages below 1 without converting them again.
+  if (school.retentionRateUnit === 'percent' && typeof school.retentionRate === 'number') {
+    return school.retentionRate;
+  }
+  return readStoredPercentRate(school.retentionRate);
 }
 
 export function getSchoolEnrollmentCount(school: {

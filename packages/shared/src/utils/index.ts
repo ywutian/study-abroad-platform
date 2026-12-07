@@ -5,3 +5,4 @@ export * from './school-logo';
 export * from './url';
 export * from './essay-provenance';
 export * from './application-analysis';
+export * from './stored-percent-rate';

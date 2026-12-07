@@ -45,7 +45,8 @@ export interface SchoolDetail {
   nicheOverallGrade?: string;
 
   // Retention & Academics
-  retentionRate?: number;
+  retentionRate?: number | string;
+  retentionRateUnit?: 'percent';
   studentFacultyRatio?: number;
 
   // Financial Aid

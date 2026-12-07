@@ -29,8 +29,15 @@ function Comparison() {
           name: 'Massachusetts Institute of Technology',
           country: 'US',
           graduationRate: 95,
-          retentionRate: 0.9908,
+          retentionRate: '0.9908',
           qsRank: 1,
+        },
+        {
+          id: 'other-school',
+          name: 'Other University',
+          country: 'US',
+          retentionRate: 0.5,
+          retentionRateUnit: 'percent',
         },
       ]}
       fields={buildFields(t, testingPolicy)}
@@ -59,11 +66,13 @@ describe('school comparison table', () => {
       'Graduation Rate',
       '96.0%',
       '95.0%',
+      '-',
     ]);
     expect(retention.getAllByRole('cell').map((cell) => cell.textContent)).toEqual([
       'Retention Rate',
       '98.2%',
       '99.1%',
+      '0.5%',
     ]);
   });
 

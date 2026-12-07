@@ -13,7 +13,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { formatSchoolCalendarDate } from '@/lib/utils/school-calendar-date';
+import { useHydrated } from '@/hooks/use-hydration';
+import {
+  daysUntilSchoolCalendarDate,
+  formatSchoolCalendarDate,
+} from '@/lib/utils/school-calendar-date';
 import { TimelineItemDetail } from './timeline-item-detail';
 import {
   SCHOOL_STATUS_OPTIONS,
@@ -30,7 +34,6 @@ interface TimelineItemProps {
   timelineDetailLoading: boolean;
   toggleTaskMutation: UseMutationResult<unknown, Error, string>;
   formatDate: (dateStr?: string) => string;
-  getDaysUntil: (dateStr?: string) => number | null;
   formatDaysUntil: (days: number | null) => string;
   getRoundBadge: (round: string) => ReactNode;
   getStatusBadge: (status: string) => ReactNode;
@@ -54,7 +57,6 @@ export function TimelineItem({
   timelineDetailLoading,
   toggleTaskMutation,
   formatDate,
-  getDaysUntil,
   formatDaysUntil,
   getRoundBadge,
   getStatusBadge,
@@ -66,7 +68,8 @@ export function TimelineItem({
 }: TimelineItemProps) {
   const t = useTranslations('timeline');
   const locale = useLocale();
-  const days = getDaysUntil(tl.deadline);
+  const isHydrated = useHydrated();
+  const days = isHydrated ? daysUntilSchoolCalendarDate(tl.deadline) : null;
   const tasks = isExpanded && timelineDetail?.tasks ? timelineDetail.tasks : [];
 
   return (

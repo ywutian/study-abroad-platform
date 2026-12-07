@@ -28,11 +28,13 @@ import {
 } from 'lucide-react';
 import {
   getSchoolFieldSource,
+  getSchoolRetentionRate,
   isOfficialFieldSource,
   isPublicFieldSource,
   isSupplementalFieldSource,
 } from '@/components/features/schools/school-display-utils';
 import { TrustBadge } from '@/components/features/schools/TrustBadge';
+import { useHydrated } from '@/hooks/use-hydration';
 import {
   daysUntilSchoolCalendarDate,
   formatSchoolCalendarDate,
@@ -44,6 +46,7 @@ import { getSourceUrl } from './source-utils';
 
 interface SchoolOverviewTabProps {
   school: SchoolDetail;
+  initialNowMs: number;
 }
 
 function PercentBar({ value }: { value: number }) {
@@ -124,6 +127,7 @@ function buildDeadlineRows(
   school: SchoolDetail,
   locale: string,
   now: Date,
+  useLocalDay: boolean,
   applicationYear: number,
   applicationCycle: string
 ): DeadlineRow[] {
@@ -155,7 +159,7 @@ function buildDeadlineRows(
     rows.set(key, {
       key,
       applicationDeadline,
-      isClosed: (daysUntilSchoolCalendarDate(date, now) ?? 0) < 0,
+      isClosed: (daysUntilSchoolCalendarDate(date, now, useLocalDay) ?? 0) < 0,
       decisionDate: formatSchoolCalendarDate(deadline.decisionDate, locale),
       financialAidDeadline: formatSchoolCalendarDate(deadline.financialAidDeadline, locale),
       applicationFee: deadline.applicationFee,
@@ -312,16 +316,27 @@ function CampusDimensionCard({ dimension }: { dimension: CampusLifeDimension }) 
   );
 }
 
-export function SchoolOverviewTab({ school }: SchoolOverviewTabProps) {
+export function SchoolOverviewTab({ school, initialNowMs }: SchoolOverviewTabProps) {
   const t = useTranslations();
   const tc = useTranslations('common');
   const testingPolicyT = useTranslations('applicationAnalysis.policy.testing');
   const locale = useLocale();
 
-  const now = new Date();
-  const applicationYear = resolveApplicationYear(now);
+  const isHydrated = useHydrated();
+  const now = isHydrated ? new Date() : new Date(initialNowMs);
+  const cycleDate = isHydrated
+    ? now
+    : new Date(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const applicationYear = resolveApplicationYear(cycleDate);
   const applicationCycle = `${applicationYear - 1}-${applicationYear}`;
-  const deadlineRows = buildDeadlineRows(school, locale, now, applicationYear, applicationCycle);
+  const deadlineRows = buildDeadlineRows(
+    school,
+    locale,
+    now,
+    isHydrated,
+    applicationYear,
+    applicationCycle
+  );
   const hasPublishedDeadlines =
     !!school.deadlines?.length || Object.values(school.metadata?.deadlines ?? {}).some(Boolean);
 
@@ -732,13 +747,14 @@ export function SchoolOverviewTab({ school }: SchoolOverviewTabProps) {
         : t(`school.campusLifeOfficial.headlines.${dataDepth}`),
   };
 
+  const retentionRate = getSchoolRetentionRate(school);
   const supplementalMetricRows = [
     isSupplementalFieldSource(getSchoolFieldSource(school, 'retentionRate')) &&
-    school.retentionRate != null
+    retentionRate != null
       ? {
           label: t('school.retentionRate'),
-          value: `${Number(school.retentionRate).toFixed(0)}%`,
-          bar: Number(school.retentionRate),
+          value: `${retentionRate.toFixed(0)}%`,
+          bar: retentionRate,
           source: getSchoolFieldSource(school, 'retentionRate'),
         }
       : null,

@@ -17,7 +17,7 @@ function schoolOverview(deadlineData: Pick<SchoolDetail, 'deadlines' | 'metadata
   return (
     <QueryClientProvider client={new QueryClient()}>
       <NextIntlClientProvider locale="en" messages={messages} timeZone="America/Los_Angeles">
-        <SchoolOverviewTab school={{ ...school, ...deadlineData }} />
+        <SchoolOverviewTab school={{ ...school, ...deadlineData }} initialNowMs={Date.now()} />
       </NextIntlClientProvider>
     </QueryClientProvider>
   );
