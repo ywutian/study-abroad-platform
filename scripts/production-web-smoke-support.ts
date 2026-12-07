@@ -1,5 +1,10 @@
 import { expect, type Page, type Response as BrowserResponse } from '@playwright/test';
-import { authRoutes, essayAiRoutes, profileRoutes, schoolListRoutes } from '../packages/shared/src/constants/api-routes';
+import {
+  authRoutes,
+  essayAiRoutes,
+  profileRoutes,
+  schoolListRoutes,
+} from '../packages/shared/src/constants/api-routes';
 
 export const webOrigin = 'https://www.lumniedu.com';
 export const apiBases = [
