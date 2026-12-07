@@ -38,6 +38,17 @@ describe('owned-site-assessment manifest helpers', () => {
     privilegeTransitions: [],
   });
 
+  it('rejects a target with an unrecognized role or mutation budget', () => {
+    for (const field of ['role', 'mutationBudget']) {
+      expect(() =>
+        parseOwnedSiteAssessmentManifest({
+          ...manifest,
+          targets: [{ ...manifest.targets[0], [field]: 'unrecognized' }],
+        }),
+      ).toThrow();
+    }
+  });
+
   it('resolves environment templates inside the manifest', () => {
     const resolved = resolveOwnedSiteAssessmentManifestTemplates(manifest, {
       COLLEGEVINE_DISCOVERY_URL:

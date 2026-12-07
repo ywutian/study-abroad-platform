@@ -34,15 +34,15 @@ const WORKFLOW = '.github/workflows/ci.yml';
 export async function prove(): Promise<void> {
   expectClean(runGate(GATE));
 
-  // 1. A third zod major — the diamond dependency ADR-0021 exists to prevent.
+  // 1. Reintroducing Zod 3 violates the runtime pin in ADR-0023.
   // Seeded in the LOCKFILE, not package.json: the gate reads resolved versions,
   // so an override edit alone changes nothing it looks at.
   await withPatchedFile(
     LOCK,
     (s) =>
       s.replace(
-        /^ {2}zod@3\./m,
-        '  zod@5.0.0:\n    resolution: {integrity: sha512-seed}\n\n  zod@3.'
+        /^ {2}zod@4\./m,
+        '  zod@3.25.76:\n    resolution: {integrity: sha512-seed}\n\n  zod@4.'
       ),
     () => expectFired(runGate(GATE), 'zod')
   );

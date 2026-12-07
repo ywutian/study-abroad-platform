@@ -20,7 +20,6 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
-import { z } from 'zod';
 import { RedisModule } from './common/redis/redis.module';
 import { TOOLS } from './modules/ai-agent/config/tools.config';
 import { ToolExecutorService } from './modules/ai-agent/core/tool-executor.service';
@@ -48,6 +47,7 @@ import { McpApiKeyService } from './modules/auth/mcp-api-key.service';
 
 // Import domain modules needed by tool services
 import {
+  MCP_TOOL_INPUT_SCHEMA,
   getMcpAuthErrorMessage,
   normalizeMcpArguments,
   serializeMcpToolContent,
@@ -63,8 +63,6 @@ import { PredictionModule } from './modules/prediction/prediction.module';
 import { RecommendationModule } from './modules/recommendation/recommendation.module';
 import { ResumeModule } from './modules/resume/resume.module';
 import { SettingsModule } from './modules/settings/settings.module';
-
-const MCP_TOOL_INPUT_SCHEMA = z.object({}).passthrough();
 
 /**
  * Minimal NestJS module for MCP — only what ToolExecutorService needs.

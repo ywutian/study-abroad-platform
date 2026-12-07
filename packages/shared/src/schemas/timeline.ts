@@ -14,7 +14,10 @@ export function createPersonalEventSchema(t: (key: string) => string) {
           .max(200, t('validation.titleTooLong')),
         category: z.enum(
           ['COMPETITION', 'TEST', 'SUMMER_PROGRAM', 'INTERNSHIP', 'ACTIVITY', 'MATERIAL', 'OTHER'],
-          { required_error: t('validation.categoryRequired') }
+          {
+            error: (issue) =>
+              issue.input === undefined ? t('validation.categoryRequired') : undefined,
+          }
         ),
         deadline: z.string().optional(),
         eventDate: z.string().optional(),

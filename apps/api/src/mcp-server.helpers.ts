@@ -1,8 +1,11 @@
+import { z } from 'zod';
 import {
   ContentModerationService,
   ModerationAction,
 } from './modules/ai-agent/security/content-moderation.service';
 import type { McpKeyValidationStatus } from './modules/auth/mcp-api-key.service';
+
+export const MCP_TOOL_INPUT_SCHEMA = z.looseObject({});
 
 const MODERATED_MCP_TOOLS = new Set([
   'generate_outline',

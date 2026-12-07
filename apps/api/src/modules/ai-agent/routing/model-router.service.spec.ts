@@ -359,6 +359,7 @@ describe('Task model routing contracts', () => {
 describe('Routing policy gate', () => {
   it.each([
     'unknown_task',
+    'missing_task',
     'duplicate_model',
     'missing_model',
     'unknown_field',
@@ -368,6 +369,7 @@ describe('Routing policy gate', () => {
     const policy = routingFixture();
     if (mutation === 'unknown_task')
       (policy.routes as Record<string, unknown>).shell = policy.routes.general;
+    if (mutation === 'missing_task') delete policy.routes['essay.debate'];
     if (mutation === 'duplicate_model')
       policy.routes.general!.models = ['gpt-5.5', 'gpt-5.5'];
     if (mutation === 'missing_model')
