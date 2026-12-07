@@ -241,12 +241,32 @@ async function main() {
             parsed.label === 'synthetic' &&
             Object.keys(parsed).length === 2;
         }
-        if (scenario === 'tool')
+        if (scenario === 'tool') {
           pass &&=
             result.finishReason === 'tool_calls' &&
             result.toolCalls?.length === 1 &&
             result.toolCalls[0].name === 'synthetic_echo' &&
             result.toolCalls[0].arguments.value === 'synthetic';
+          if (pass && result.toolCalls) {
+            const followup = await provider.chat({
+              ...request,
+              toolChoice: 'none',
+              messages: [
+                ...request.messages,
+                { role: 'assistant', content: result.content, toolCalls: result.toolCalls },
+                { role: 'tool', toolCallId: result.toolCalls[0].id, content: 'synthetic-echo-ok' },
+                { role: 'user', content: 'Now reply exactly OK.' },
+              ],
+            });
+            totalTokens += followup.usage?.totalTokens ?? 0;
+            pass &&=
+              followup.model === model &&
+              (followup.usage?.totalTokens ?? 0) > 0 &&
+              followup.finishReason === 'stop' &&
+              followup.content.trim() === 'OK' &&
+              !followup.toolCalls?.length;
+          }
+        }
       }
       if (!pass) failures++;
       console.log(
