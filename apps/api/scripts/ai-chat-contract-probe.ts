@@ -38,12 +38,16 @@ async function main() {
     timeoutMs: 30000,
   };
   let failures = 0;
-  for (const scenario of [
+  const scenarios = [
     'ordinary',
     'stream',
     'structured',
     'tool',
-  ] as const) {
+  ] as const;
+  const selected = process.env.CHAT_PROBE_SCENARIOS?.split(',') ?? [...scenarios];
+  if (!selected.length || selected.some((scenario) => !scenarios.some((allowed) => allowed === scenario)))
+    throw Error('PROBE_SCENARIO_INVALID');
+  for (const scenario of scenarios.filter((scenario) => selected.includes(scenario))) {
     const start = Date.now();
     try {
       let pass = false,
