@@ -34,6 +34,10 @@
 import { PrismaClient } from '@prisma/client';
 import * as fs from 'fs';
 import * as path from 'path';
+import {
+  DEADLINE_SEED_ENTRY_YEAR,
+  VERIFIED_FALL_2027_DEADLINES,
+} from './seed-deadlines-2026-2027';
 
 /** Same exit code migrate.sh used for the gallery floor. */
 const EXIT_ASSERTION = 42;
@@ -43,7 +47,8 @@ const API_ROOT = path.join(HERE, '..');
 
 /**
  * Fail-hard migrate.sh labels. User-visible empty-page seeds: exam calendar,
- * forum chips, Tindermatch pools, competition editions, testingPolicy.
+ * forum chips, Tindermatch pools, competition editions and testingPolicy.
+ * Also includes rechecked Stanford and MIT 2027-entry deadline dates.
  * Rankings scrapers and similar stay fail-soft on purpose — do not dump every
  * seed into this list.
  */
@@ -54,6 +59,7 @@ export const FAIL_HARD_SEED_LABELS = [
   'competition-data',
   'match-pools',
   'forum-communities',
+  'verified-fall-2027-deadlines',
 ] as const;
 
 /**
@@ -326,6 +332,16 @@ async function runDbAssertions(
   const prisma = new PrismaClient();
   const today = startOfUtcDay(now);
   const checks: DbCheck[] = [];
+  const expectedDeadlines = VERIFIED_FALL_2027_DEADLINES.flatMap((school) =>
+    Object.entries(school.deadlines).map(([round, date]) => ({
+      school: { nameNorm: school.nameNorm },
+      year: DEADLINE_SEED_ENTRY_YEAR,
+      round,
+      applicationDeadline: new Date(`${date}T23:59:00Z`),
+      source: { endsWith: ':CONFIRMED' },
+      notes: { contains: `source: ${school.sourceUrl}` },
+    })),
+  );
   try {
     const [
       gallery,
@@ -337,6 +353,7 @@ async function runDbAssertions(
       activeEditions,
       requiredPolicy,
       futureEvents,
+      verifiedDeadlines,
     ] = await Promise.all([
       prisma.admissionCase.count({
         where: {
@@ -363,6 +380,7 @@ async function runDbAssertions(
       prisma.globalEvent.count({
         where: { isActive: true, eventDate: { gte: today } },
       }),
+      prisma.schoolDeadline.count({ where: { OR: expectedDeadlines } }),
     ]);
 
     checks.push(
@@ -419,6 +437,12 @@ async function runDbAssertions(
         actual: futureEvents,
         minimum: src.globalEventFuture,
         ok: futureEvents >= src.globalEventFuture,
+      },
+      {
+        label: 'Stanford and MIT rechecked 2027-entry deadlines',
+        actual: verifiedDeadlines,
+        minimum: expectedDeadlines.length,
+        ok: verifiedDeadlines === expectedDeadlines.length,
       },
     );
   } finally {

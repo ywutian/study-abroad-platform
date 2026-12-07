@@ -92,6 +92,7 @@ RUN cd apps/api && npx tsc \
     prisma/seed-audit-corrections-2026-05-31.ts \
     prisma/seed-instate-rate-2026-05-31.ts \
     prisma/seed-testing-policy-2026-07-25.ts \
+    prisma/seed-deadlines-2026-2027.ts \
     prisma/seed-competitions.ts \
     prisma/seed-match-pools.ts \
     prisma/seed-forum-communities.ts \
