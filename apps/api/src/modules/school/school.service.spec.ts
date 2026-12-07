@@ -792,6 +792,19 @@ describe('SchoolService', () => {
       );
     });
 
+    it('presents legacy fractional retention as a percentage in school detail', async () => {
+      (prismaService.school.findUnique as jest.Mock).mockResolvedValue({
+        ...mockSchool,
+        metrics: [],
+        admissionCases: [],
+        retentionRate: '0.97',
+      });
+
+      const result = await service.findById('school-123');
+
+      expect(result).toMatchObject({ retentionRate: 97, retentionRateUnit: 'percent' });
+    });
+
     it('should keep sourced campus-life grades visible', async () => {
       (prismaService.school.findUnique as jest.Mock).mockResolvedValue({
         ...mockSchool,

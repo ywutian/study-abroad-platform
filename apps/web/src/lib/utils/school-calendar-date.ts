@@ -16,11 +16,19 @@ export function formatSchoolCalendarDate(
   }).format(date);
 }
 
-export function daysUntilSchoolCalendarDate(date: Date, now = new Date()): number | null {
+export function daysUntilSchoolCalendarDate(
+  value: Date | string | null | undefined,
+  now = new Date(),
+  useLocalDay = true
+): number | null {
+  if (!value) return null;
+  const date = typeof value === 'string' ? new Date(value) : value;
   if (Number.isNaN(date.getTime())) return null;
 
-  // Preserve the entire published day for the visitor, including west of UTC.
+  // The reference uses the visitor's entire day once hydrated.
   const deadline = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
-  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const today = useLocalDay
+    ? Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
+    : Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
   return (deadline - today) / 86_400_000;
 }
