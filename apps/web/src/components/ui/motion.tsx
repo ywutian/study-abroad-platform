@@ -5,9 +5,14 @@
  */
 
 import { forwardRef, ReactNode } from 'react';
-import { motion, HTMLMotionProps, AnimatePresence, useInView } from 'framer-motion';
+import {
+  motion,
+  HTMLMotionProps,
+  AnimatePresence,
+  useInView,
+  useReducedMotion,
+} from 'framer-motion';
 import { useFormatter, useLocale } from 'next-intl';
-import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { toBcp47 } from '@/lib/i18n/locale-utils';
 import { cn } from '@/lib/utils';
 import {
@@ -99,19 +104,7 @@ export function FadeInView({
     none: fadeIn,
   };
 
-  if (prefersReducedMotion) {
-    return (
-      <motion.div
-        ref={ref}
-        className={className}
-        animate={{ opacity: 1, x: 0, y: 0 }}
-        transition={{ duration: 0 }}
-      >
-        {children}
-      </motion.div>
-    );
-  }
-
+  // Keep the initial styles and content node consistent through hydration.
   return (
     <motion.div
       ref={ref}
@@ -121,6 +114,10 @@ export function FadeInView({
       transition={{ ...transitions.springGentle, delay }}
       className={className}
       {...props}
+      {...(prefersReducedMotion && {
+        animate: { opacity: 1, x: 0, y: 0 },
+        transition: { duration: 0 },
+      })}
     >
       {children}
     </motion.div>
