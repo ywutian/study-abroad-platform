@@ -3,6 +3,7 @@ import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { profileRoutes } from '@study-abroad/shared';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TourProvider } from '@/components/features/onboarding/tour-provider';
 import { QueryProvider } from '@/components/providers/query-provider';
 import { apiClient } from '@/lib/api';
 import messages from '@/messages/en.json';
@@ -21,6 +22,9 @@ vi.mock('@/lib/i18n/navigation', () => ({
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
+
+// The header imports the global feature barrel, including unrelated PDF upload code.
+vi.mock('@/components/layout/header', () => ({ Header: () => null }));
 
 vi.mock('@/lib/api', () => ({
   apiClient: { get: vi.fn(), put: vi.fn() },
@@ -63,7 +67,9 @@ function renderEssays() {
       }}
     >
       <QueryProvider>
-        <Page />
+        <TourProvider>
+          <Page />
+        </TourProvider>
       </QueryProvider>
     </NextIntlClientProvider>
   );
@@ -80,6 +86,14 @@ describe('essay editing', () => {
   let finishFirstSave: () => void;
 
   beforeEach(() => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    );
     savedEssays = [first, second];
     setAuthFromLogin(
       { id: 'writer', email: 'writer@example.test', role: 'USER', emailVerified: true, locale: 'en' },

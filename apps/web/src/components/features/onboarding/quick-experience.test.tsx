@@ -30,9 +30,12 @@ function DashboardOnboarding() {
 }
 
 function selectGrade12() {
-  const trigger = screen.getByRole('combobox', { name: copy.placeholders.grade });
-  fireEvent.keyDown(trigger, { key: 'ArrowDown' });
-  fireEvent.click(screen.getByRole('option', { name: grade12 }));
+  const trigger = screen.getAllByRole('combobox').find((item) =>
+    item.textContent === copy.placeholders.grade
+  );
+  expect(trigger).toBeDefined();
+  fireEvent.keyDown(trigger!, { key: 'ArrowDown' });
+  fireEvent.keyDown(screen.getByRole('option', { name: grade12 }), { key: 'Enter' });
 }
 
 async function submitWizard({ addActivity = false }: { addActivity?: boolean } = {}) {
