@@ -70,13 +70,7 @@ export function essayEditor(page: Page) {
 
 async function finishEssayFormTour(page: Page) {
   const guide = page.locator('.driver-popover');
-  try {
-    await guide.waitFor({ state: 'visible', timeout: 1500 });
-  } catch (error) {
-    if (error instanceof Error && error.name === 'TimeoutError') return;
-    throw error;
-  }
-
+  await wait(guide).toBeVisible();
   const advance = guide.locator('.driver-popover-next-btn');
   for (const label of ['Next', 'Done']) {
     await wait(advance).toHaveText(label);
@@ -96,8 +90,12 @@ export async function fillEssayForm(
   const form = createEssayForm(page);
   report.failedSubstep = 'show_essay_form';
   await wait(form).toBeVisible();
-  report.failedSubstep = 'finish_essay_form_tour';
-  await finishEssayFormTour(page);
+  // The acceptance run begins in a fresh browser profile, so the first form starts a tour.
+  if (!report.essayFormTourCompleted) {
+    report.failedSubstep = 'finish_essay_form_tour';
+    await finishEssayFormTour(page);
+    report.essayFormTourCompleted = true;
+  }
   report.failedSubstep = 'fill_essay_title';
   await form.getByPlaceholder('Enter essay title').fill(title);
   report.failedSubstep = 'fill_essay_content';
@@ -258,6 +256,7 @@ export function createSmokeReport() {
     failedStage: null as string | null,
     failedSubstep: null as string | null,
     react185: false,
+    essayFormTourCompleted: false,
     registrationHttpStatus: null as number | null,
     lastHttpStatus: null as number | null,
     aiRequests: 0,
