@@ -24,7 +24,9 @@ export const essayAiKeys = {
 
 type EssayReviewRequest = { essayId: string; schoolName?: string; major?: string };
 
-export function useEssayReview(onSuccess?: (data: EssayReview, request: EssayReviewRequest) => void) {
+export function useEssayReview(
+  onSuccess?: (data: EssayReview, request: EssayReviewRequest) => void
+) {
   return useMutation({
     // @cache-invalidation-allowed: AI generation hook — returns generated content to the caller's onSuccess; mutates no cached list/detail
     mutationFn: (data: EssayReviewRequest) =>

@@ -296,7 +296,8 @@ describe('essay editing', () => {
     vi.mocked(apiClient.post).mockReturnValueOnce(pendingSuggestions);
     vi.mocked(apiClient.get).mockImplementation(async (path) => {
       if (path === profileRoutes.essays()) return savedEssays;
-      if (suggestionsReady && path === profileRoutes.essaySuggestions(first.id)) return [suggestion];
+      if (suggestionsReady && path === profileRoutes.essaySuggestions(first.id))
+        return [suggestion];
       if (suggestionsReady && path === profileRoutes.essayRevisions(first.id)) return [revision];
       return [];
     });

@@ -41,12 +41,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { useEssayDraft, type EssaySaveState, type SaveEssayDraft } from './use-essay-draft';
-import type {
-  Essay,
-  EssayReview,
-  EssayRevision,
-  EssaySuggestion,
-} from '@/types/essay';
+import type { Essay, EssayReview, EssayRevision, EssaySuggestion } from '@/types/essay';
 
 interface EssayWorkbenchProps {
   essays: Essay[] | undefined;
