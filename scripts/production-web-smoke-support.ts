@@ -122,17 +122,19 @@ export function createScreenshotWriter(
   };
 }
 
-export async function captureEssayFailure(
+export async function captureWorkspaceFailure(
   page: Page | undefined,
   evidenceDir: string,
-  report: ReturnType<typeof createSmokeReport>
+  report: ReturnType<typeof createSmokeReport>,
+  kind: 'essay' | 'chat'
 ) {
-  if (!page || page.url() !== `${webOrigin}/en/essays`) return;
-  const dialog = createEssayForm(page);
-  const target = (await dialog.isVisible()) ? dialog : page.locator('main').first();
+  const path = kind === 'essay' ? '/en/essays' : '/en/ai';
+  if (!page || page.url() !== `${webOrigin}${path}`) return;
+  const dialog = kind === 'essay' ? createEssayForm(page) : undefined;
+  const target = dialog && (await dialog.isVisible()) ? dialog : page.locator('main').first();
   if (!(await target.isVisible())) return;
 
-  const filename = 'essay-failure.png';
+  const filename = `${kind}-failure.png`;
   await mkdir(evidenceDir, { recursive: true });
   await target.screenshot({
     path: join(evidenceDir, filename),
@@ -246,13 +248,73 @@ export function observeChat(page: Page) {
   );
 }
 
-export function createSmokeReport() {
+export async function verifyOrdinaryChat(
+  page: Page,
+  report: ReturnType<typeof createSmokeReport>,
+  request: (click: () => Promise<void>) => Promise<BrowserResponse>
+) {
+  report.failedSubstep = 'chat_wait_authenticated_ui';
+  await wait(page.getByRole('button', { name: 'User menu', exact: true })).toBeVisible();
+  const composer = page.getByPlaceholder('Type your question...', { exact: true });
+  const send = page.getByRole('button', { name: 'Send message', exact: true });
+  const question =
+    'In one short plain-text sentence, explain how an application calendar helps a student. Do not use tools or change any data.';
+  report.failedSubstep = 'chat_fill_composer';
+  await wait(composer).toBeVisible();
+  await wait(composer).toBeEnabled();
+  await composer.fill(question);
+  await wait(composer).toHaveValue(question);
+  report.failedSubstep = 'chat_wait_send_enabled';
+  await wait(send).toBeEnabled();
+  report.failedSubstep = 'chat_attach_sse_observer';
+  const observation = await observeChat(page);
+  try {
+    report.failedSubstep = 'chat_click_send';
+    const stream = await request(async () => {
+      await send.click();
+      report.failedSubstep = 'chat_wait_response';
+    });
+    check((stream.headers()['content-type'] ?? '').includes('text/event-stream'));
+    report.failedSubstep = 'chat_wait_stream_done';
+    await page.waitForFunction((result) => result.finished, observation, { timeout: 120_000 });
+    const { done, forbidden, answer } = await observation.jsonValue();
+    const displayPrefix = chatDisplayPrefix(answer);
+    check(done && !forbidden && displayPrefix.length >= 12);
+    report.failedSubstep = 'chat_verify_rendered_reply';
+    const reply = page.locator('.prose:visible').last();
+    await wait(reply).toContainText(displayPrefix);
+    await wait(page.getByRole('button', { name: 'Stop generating' })).toBeHidden();
+    return reply;
+  } finally {
+    await observation.dispose().catch(() => {});
+  }
+}
+
+export function classifyChatFailure(error: unknown) {
+  if (!(error instanceof Error)) return 'unexpected_error';
+  const message = error.message;
+  const reasons = [
+    [/strict mode violation/i, 'multiple_matching_controls'],
+    [/intercepts pointer events/i, 'pointer_intercepted'],
+    [/outside of the viewport/i, 'outside_viewport'],
+    [/element is not enabled|toBeEnabled/i, 'control_disabled'],
+    [/element is not visible|toBeVisible/i, 'control_hidden'],
+    [/__name is not defined/i, 'observer_serialization_error'],
+    [/timeout|timed out/i, 'timeout'],
+    [/check_failed/, 'assertion_failed'],
+  ] as const;
+  return reasons.find(([pattern]) => pattern.test(message))?.[1] ?? 'unexpected_error';
+}
+
+export function createSmokeReport(runMode: 'full' | 'chat_and_core' = 'full') {
   return {
     schemaVersion: 1,
+    runMode,
     startedAt: new Date().toISOString(),
     stages: [] as string[],
     failedStage: null as string | null,
     failedSubstep: null as string | null,
+    chatFailureReason: null as string | null,
     react185: false,
     registrationHttpStatus: null as number | null,
     lastHttpStatus: null as number | null,
