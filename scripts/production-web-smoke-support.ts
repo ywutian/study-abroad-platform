@@ -111,9 +111,10 @@ export async function submitFixtureLogout(
   report.failedSubstep = 'logout_open_user_menu';
   await page.getByRole('button', { name: 'User menu', exact: true }).click();
   report.failedSubstep = 'logout_click_menu_item';
+  const logout = page.getByRole('menuitem', { name: 'Logout', exact: true });
   const [response] = await Promise.all([
     waitForLogout(),
-    page.getByRole('menuitem', { name: 'Logout', exact: true }).click().then(() => {
+    logout.click().then(() => {
       report.failedSubstep = 'logout_wait_response';
     }),
   ]);
@@ -248,7 +249,9 @@ export async function captureStageFailure(
     if (
       url.origin !== webOrigin ||
       !['/en/essays', '/en/login', '/en/schools/compare'].includes(url.pathname)
-    ) return;
+    ) {
+      return;
+    }
     const target = page.locator('main').first();
     if (!(await target.isVisible())) return;
     await mkdir(evidenceDir, { recursive: true });

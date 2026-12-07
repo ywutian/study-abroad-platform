@@ -70,7 +70,9 @@ async function main() {
   const secondDraft = 'I kept a notebook of the birds I noticed on walks near our neighborhood.';
   const credentials = { email, password };
   const evidenceDir = join(process.cwd(), 'e2e-report', 'production-web-smoke');
-  const report = createSmokeReport(logoutOnly ? 'logout_only' : chatAndCore ? 'chat_and_core' : 'full');
+  const report = createSmokeReport(
+    logoutOnly ? 'logout_only' : chatAndCore ? 'chat_and_core' : 'full'
+  );
   const expectedAiRequests = logoutOnly ? 0 : chatAndCore ? 1 : 3;
   const maxAiRequests = logoutOnly ? 0 : chatAndCore ? 1 : 4;
   const screenshot = createScreenshotWriter(evidenceDir, report);
@@ -240,7 +242,10 @@ async function main() {
     stage = 'login';
     await login();
     report.stages.push(stage);
-    if (logoutOnly) return await finishLogout();
+    if (logoutOnly) {
+      await finishLogout();
+      return;
+    }
 
     if (chatAndCore) await runChatStage();
     stage = 'essay_autosave';
