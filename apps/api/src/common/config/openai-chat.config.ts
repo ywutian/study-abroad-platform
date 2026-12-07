@@ -5,7 +5,6 @@ export function resolveOpenAIChatConfig(
   apiKey: string;
   baseUrl: string;
   streamOnly: boolean;
-  responses?: boolean;
   reasoningEffort?: 'none';
   applicationOutputLimit?: boolean;
 } {
@@ -50,17 +49,16 @@ export function resolveOpenAIChatConfig(
     url.password ||
     url.search ||
     url.hash ||
-    !['json', 'sse', 'responses'].includes(transport) ||
+    !['json', 'sse'].includes(transport) ||
     !['upstream', 'application'].includes(limitMode) ||
-    (limitMode === 'application' && transport === 'json') ||
+    (limitMode === 'application' && transport !== 'sse') ||
     (reasoningEffort !== undefined && reasoningEffort !== 'none')
   )
     throw invalid();
   return {
     apiKey,
     baseUrl: baseUrl.replace(/\/+$/, ''),
-    streamOnly: transport !== 'json',
-    responses: transport === 'responses',
+    streamOnly: transport === 'sse',
     reasoningEffort,
     applicationOutputLimit: limitMode === 'application',
   };

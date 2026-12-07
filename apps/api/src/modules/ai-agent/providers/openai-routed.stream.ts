@@ -9,11 +9,6 @@ import {
   LLMStreamFailure,
   upstreamErrorSlug,
 } from './llm-provider.types';
-import {
-  OpenAIResponsesProtocol,
-  openAIResponsesBody,
-  type OpenAIStreamEvent,
-} from './openai-responses.protocol';
 
 export function routedError(
   code = LLMErrorCode.INVALID_RESPONSE,
@@ -135,21 +130,6 @@ function count(value: unknown): number {
   return value;
 }
 
-function readStreamEvent(frame: string): OpenAIStreamEvent | undefined {
-  const text = frame
-    .split(/\r?\n/)
-    .filter((line) => line.startsWith('data:'))
-    .map((line) => line.slice(5).trimStart())
-    .join('\n');
-  if (!text) return undefined;
-  if (text === '[DONE]') return text;
-  try {
-    return object(JSON.parse(text));
-  } catch {
-    throw routedError();
-  }
-}
-
 /** Routing transport: one choice, exact reported model, tools held until [DONE]. */
 export class OpenAIRoutedStream {
   private identified = false;
@@ -169,9 +149,15 @@ export class OpenAIRoutedStream {
       throw routedError(LLMErrorCode.OUTPUT_LIMIT);
   }
 
-  consume(data: OpenAIStreamEvent): LLMStreamChunk[] {
+  consume(frame: string): LLMStreamChunk[] {
+    const text = frame
+      .split(/\r?\n/)
+      .filter((line) => line.startsWith('data:'))
+      .map((line) => line.slice(5).trimStart())
+      .join('\n');
+    if (!text) return [];
     if (this.complete) throw routedError();
-    if (data === '[DONE]') {
+    if (text === '[DONE]') {
       if (!this.identified || !this.finish || !this.usage) throw routedError();
       const tools: LLMToolCall[] = [...this.tools.values()].map((entry) => {
         let args: unknown;
@@ -213,6 +199,12 @@ export class OpenAIRoutedStream {
           finishReason: this.finish,
         },
       ];
+    }
+    let data: Record<string, unknown>;
+    try {
+      data = object(JSON.parse(text));
+    } catch {
+      throw routedError();
     }
     // An HTTP-200 error payload is not proof of a transient server failure.
     // In particular, never retry an embedded authentication/safety error.
@@ -298,7 +290,6 @@ export async function* streamRoutedOpenAI(input: {
   body: Record<string, unknown>;
   request: LLMChatRequest;
   outputByteLimit?: number;
-  responses?: boolean;
 }): AsyncGenerator<LLMStreamChunk> {
   const controller = new AbortController();
   const started = Date.now();
@@ -321,11 +312,7 @@ export async function* streamRoutedOpenAI(input: {
     )
       throw routedError(LLMErrorCode.INVALID_REQUEST);
     if (!input.apiKey.trim()) throw routedError(LLMErrorCode.AUTHENTICATION);
-    const path = input.responses ? '/responses' : '/chat/completions';
-    url.pathname = url.pathname.replace(/\/$/, '') + path;
-    const body = input.responses
-      ? openAIResponsesBody(input.body)
-      : { ...input.body, stream: true, stream_options: { include_usage: true } };
+    url.pathname = url.pathname.replace(/\/$/, '') + '/chat/completions';
     phase = 'connect';
     const response = await beforeDeadline(
       () =>
@@ -337,7 +324,11 @@ export async function* streamRoutedOpenAI(input: {
             Authorization: `Bearer ${input.apiKey}`,
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify(body),
+          body: JSON.stringify({
+            ...input.body,
+            stream: true,
+            stream_options: { include_usage: true },
+          }),
         }),
       controller.signal,
       deadline,
@@ -375,21 +366,17 @@ export async function* streamRoutedOpenAI(input: {
       }
     };
     const state = new OpenAIRoutedStream(input.request, input.outputByteLimit);
-    const responses = input.responses ? new OpenAIResponsesProtocol(input.request.model) : undefined;
     let buffer = '';
     function* consume(frame: string): Generator<LLMStreamChunk> {
       phase = 'protocol';
       assertBeforeDeadline(controller.signal, deadline);
-      const event = readStreamEvent(frame);
-      const events = event === undefined ? [] : (responses?.consume(event) ?? [event]);
-      for (const normalized of events) {
-        for (const chunk of state.consume(normalized)) {
-          // The frame can be buffered before the consumer pauses.
-          assertBeforeDeadline(controller.signal, deadline);
-          if (chunk.content)
-            emittedBytes += Buffer.byteLength(chunk.content, 'utf8');
-          yield chunk;
-        }
+      for (const chunk of state.consume(frame)) {
+        // The transport may have buffered this frame before the consumer
+        // paused. Its contents still expire at the original deadline.
+        assertBeforeDeadline(controller.signal, deadline);
+        if (chunk.content)
+          emittedBytes += Buffer.byteLength(chunk.content, 'utf8');
+        yield chunk;
       }
       phase = 'read';
     }
