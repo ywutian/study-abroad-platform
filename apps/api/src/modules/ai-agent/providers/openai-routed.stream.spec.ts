@@ -1,4 +1,5 @@
 import { ConfigService } from '@nestjs/config';
+import { getTools, ToolName } from '../config/tools.config';
 import { OpenAIProvider } from './openai.provider';
 import {
   LLMChatRequest,
@@ -146,6 +147,45 @@ describe('Routed OpenAI transport', () => {
       { id: 'tool_1', name: 'read_school', arguments: { id: 'SYNTHETIC' } },
     ]);
   });
+  it.each([
+    ['missing task', [{ agent: 'essay' }]],
+    ['incorrect task type', [{ agent: 'essay', task: 42 }]],
+    ['unsupported agent', [{ agent: 'unknown', task: 'Review draft' }]],
+    [
+      'invalid second call',
+      [{ agent: 'essay', task: 'Review draft' }, { agent: 'school' }],
+    ],
+  ] as const)('withholds the whole delegation batch for %s', async (_case, argumentsList) => {
+    const tail = events(true).slice(-3);
+    fetchMock.mockResolvedValue(response([
+      payload({
+        tool_calls: argumentsList.map((args, index) => ({
+          index,
+          id: `call_${index}`,
+          type: 'function',
+          function: {
+            name: ToolName.DELEGATE_TO_AGENT,
+            arguments: JSON.stringify(args),
+          },
+        })),
+      }),
+      ...tail,
+    ]));
+    const emitted: LLMStreamChunk[] = [];
+    const consume = async () => {
+      for await (const chunk of provider.chatStream({
+        ...request,
+        tools: getTools([ToolName.DELEGATE_TO_AGENT]),
+      })) emitted.push(chunk);
+    };
+    const failure: unknown = await consume().catch((error: unknown) => error);
+    expect(emitted).toEqual([]);
+    expect(failure).toMatchObject({
+      code: LLMErrorCode.INVALID_RESPONSE,
+      retryable: false,
+    });
+  });
+
   it.each([undefined, 'gpt-5.5'])(
     'blocks absent or swapped model %s before streaming content',
     async (model) => {
