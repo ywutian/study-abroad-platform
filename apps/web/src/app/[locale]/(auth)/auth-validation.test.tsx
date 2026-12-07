@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiClient } from '@/lib/api';
 import messages from '@/messages/en.json';
 import LoginPage from './login/page';
@@ -14,8 +14,21 @@ vi.mock('@/lib/api', () => ({
   apiClient: { get: vi.fn(), post: vi.fn() },
 }));
 
+beforeEach(() => {
+  // Radix measures the registration checkbox when it mounts.
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  );
+});
+
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
 
@@ -34,7 +47,11 @@ describe('account form validation', () => {
     fireEvent.change(passwordInput, { target: { value: password } });
     fireEvent.click(screen.getByRole('button', { name: messages.common.login }));
     await waitFor(() => {
-      expect(apiClient.post).toHaveBeenCalledWith('/auth/login', { email, password }, { skipAuth: true });
+      expect(apiClient.post).toHaveBeenCalledWith(
+        '/auth/login',
+        { email, password },
+        { skipAuth: true }
+      );
     });
   });
 
