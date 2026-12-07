@@ -1,3 +1,5 @@
+import type { JsonSchemaType } from '@modelcontextprotocol/sdk/validation';
+import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv';
 import {
   LLMChatRequest,
   LLMChatResponse,
@@ -155,6 +157,33 @@ export class OpenAIRoutedStream {
       throw routedError(LLMErrorCode.OUTPUT_LIMIT);
   }
 
+  private validatedToolCalls(): LLMToolCall[] {
+    if (!this.tools.size) return [];
+    const validator = new AjvJsonSchemaValidator();
+    return Array.from(this.tools.values(), (entry) => {
+      const tool = this.request.tools?.find((item) => item.name === entry.name);
+      if (
+        !entry.id ||
+        !tool ||
+        this.request.toolChoice === 'none' ||
+        (typeof this.request.toolChoice === 'object' &&
+          this.request.toolChoice.name !== entry.name)
+      )
+        throw routedError();
+      try {
+        const args = object(JSON.parse(entry.args));
+        // Request definitions carry the same JSON Schema sent to the provider.
+        const validate = validator.getValidator(tool.parameters as JsonSchemaType);
+        if (validate(args).valid) {
+          return { id: entry.id, name: entry.name, arguments: args };
+        }
+      } catch {
+        // Invalid JSON or an unusable tool definition fails the entire batch.
+      }
+      throw routedError();
+    });
+  }
+
   consume(frame: string): LLMStreamChunk[] {
     const text = frame
       .split(/\r?\n/)
@@ -165,23 +194,7 @@ export class OpenAIRoutedStream {
     if (this.complete) throw routedError();
     if (text === '[DONE]') {
       if (!this.identified || !this.finish || !this.usage) throw routedError();
-      const tools: LLMToolCall[] = [...this.tools.values()].map((entry) => {
-        let args: unknown;
-        try {
-          args = JSON.parse(entry.args);
-        } catch {
-          throw routedError();
-        }
-        if (
-          !entry.id ||
-          !this.request.tools?.some((t) => t.name === entry.name) ||
-          this.request.toolChoice === 'none' ||
-          (typeof this.request.toolChoice === 'object' &&
-            this.request.toolChoice.name !== entry.name)
-        )
-          throw routedError();
-        return { id: entry.id, name: entry.name, arguments: object(args) };
-      });
+      const tools = this.validatedToolCalls();
       if (
         new Set(tools.map((t) => t.id)).size !== tools.length ||
         (tools.length > 0 && this.finish !== 'tool_calls') ||

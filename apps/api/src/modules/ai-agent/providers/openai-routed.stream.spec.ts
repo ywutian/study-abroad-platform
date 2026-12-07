@@ -139,7 +139,11 @@ describe('Routed OpenAI transport', () => {
         {
           name: 'read_school',
           description: 'Synthetic',
-          parameters: { type: 'object', properties: {}, required: [] },
+          parameters: {
+            type: 'object',
+            properties: { id: { type: 'string' } },
+            required: ['id'],
+          },
         },
       ],
     });
