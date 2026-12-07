@@ -15,6 +15,7 @@ describe('TimelineService', () => {
   let service: TimelineService;
   let prismaService: PrismaService;
 
+  const fixtureNow = new Date('2026-10-01T12:00:00.000Z');
   const mockUserId = 'user-123';
   const mockTimelineId = 'timeline-123';
   const mockTaskId = 'task-123';
@@ -38,8 +39,8 @@ describe('TimelineService', () => {
     progress: 0,
     priority: 1,
     notes: 'Dream school',
-    createdAt: new Date(),
-    updatedAt: new Date(),
+    createdAt: fixtureNow,
+    updatedAt: fixtureNow,
     tasks: [],
   };
 
@@ -125,9 +126,11 @@ describe('TimelineService', () => {
     // the interactive-transaction code paths exercise the same mocked delegates.
     (prismaService as unknown as { $transaction: jest.Mock }).$transaction =
       jest.fn((cb: (tx: PrismaService) => unknown) => cb(prismaService));
+    jest.useFakeTimers().setSystemTime(fixtureNow);
   });
 
   afterEach(() => {
+    jest.useRealTimers();
     jest.clearAllMocks();
   });
 
