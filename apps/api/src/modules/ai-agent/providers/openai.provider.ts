@@ -264,6 +264,7 @@ export class OpenAIProvider implements ILLMProvider {
     // Pass through provider-specific options (denylist reserved keys to prevent overwrites)
     if (request.providerOptions) {
       const reserved = new Set([
+        'reasoning_effort',
         'model',
         'messages',
         'tools',
