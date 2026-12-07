@@ -85,7 +85,8 @@ export const FAIL_HARD_SEED_LABELS = [
  *     9 pools with entries: [].
  *
  *   CompetitionEdition — `competition-schedules-2026-2027.json` is a
- *     12-element array. Floor 12 (prod had 3 leftovers). Status ACTIVE
+ *     13-element array including the FIRST Championship. Floor 13
+ *     (prod had 3 leftovers). Status ACTIVE
  *     is what GET /teams editions lists.
  *
  *   School.testingPolicy REQUIRED — `policy: 'REQUIRED'` appears 21 times
@@ -98,7 +99,7 @@ export const FAIL_HARD_SEED_LABELS = [
 const MIN_GALLERY_VISIBLE = 50;
 const DOCUMENTED_OFFICIAL_COMMUNITIES = 11;
 const DOCUMENTED_MATCH_POOL_ENTRIES = 62;
-const DOCUMENTED_COMPETITION_SCHEDULES = 12;
+const DOCUMENTED_COMPETITION_SCHEDULES = 13;
 const DOCUMENTED_TESTING_POLICY_REQUIRED = 21;
 const DOCUMENTED_GLOBAL_EVENT_RECORDS = 17;
 

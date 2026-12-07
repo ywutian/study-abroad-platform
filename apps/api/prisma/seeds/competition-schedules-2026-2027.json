@@ -142,5 +142,17 @@
     "fetchedAt": "2026-07-02T00:00:00Z",
     "verifiedBy": "claude/websearch",
     "confidence": "high"
+  },
+  {
+    "abbreviation": "FRC",
+    "seasonLabel": "2026-2027",
+    "registrationOpenAt": null,
+    "registrationCloseAt": null,
+    "eventStartAt": "2027-04-28T00:00:00Z",
+    "eventEndAt": "2027-05-01T00:00:00Z",
+    "sourceUrl": "https://frc-events.firstinspires.org/2027/CMPTX",
+    "fetchedAt": "2026-12-07T09:39:57Z",
+    "verifiedBy": "official-source-review",
+    "confidence": "high"
   }
 ]
