@@ -118,6 +118,11 @@ async function main() {
   let permittedAiPath: string | undefined;
   let browserGuardRejected = false;
   let stage = 'browser';
+  let browserTimedOut = false;
+  const browserDeadline = setTimeout(() => {
+    browserTimedOut = true;
+    void browser?.close().catch(() => {});
+  }, 7 * 60_000);
 
   async function request(path: string, method = 'GET', body?: unknown) {
     const res = await fetch(`${apiBase}${path}`, {
@@ -181,7 +186,7 @@ async function main() {
   }
 
   try {
-    browser = await chromium.launch({ headless: true });
+    browser = await chromium.launch({ headless: true, timeout: 30_000 });
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, serviceWorkers: 'block' });
     await context.route('**/*', (route) => {
       const req = route.request();
@@ -233,7 +238,7 @@ async function main() {
       await wait(page).toHaveURL(`${webBase}/en/essays`);
     };
     const logout = async () => {
-      await page.locator('[data-tour="user-menu"]').click();
+      await page.getByRole('button', { name: 'User menu', exact: true }).click();
       const [response] = await Promise.all([
         page.waitForResponse(isResponse(authRoutes.logout(), 'POST')),
         page.getByRole('menuitem', { name: 'Logout', exact: true }).click(),
@@ -299,29 +304,6 @@ async function main() {
     await screenshot(editor(), 'essay-editor.png');
     report.stages.push(stage);
 
-    stage = 'essay_review';
-    const review = record(await payload(await runAi(page, essayAiRoutes.review(), () =>
-      page.getByRole('button', { name: 'AI Review', exact: true }).click()
-    )));
-    check(typeof review.overallScore === 'number' && review.overallScore >= 0 && review.overallScore <= 10);
-    check(typeof review.verdict === 'string' && review.verdict.trim().length > 0);
-    await page.getByRole('tab', { name: 'Review', exact: true }).click();
-    const reviewPanel = page.getByRole('tabpanel', { name: 'Review' });
-    await wait(reviewPanel.getByText(`${review.overallScore}/10`, { exact: true })).toBeVisible();
-    await screenshot(reviewPanel, 'essay-review.png');
-    report.stages.push(stage);
-
-    stage = 'essay_suggestions';
-    const edits = record(await payload(await runAi(page, essayAiRoutes.suggestEdits(), () =>
-      page.getByRole('button', { name: 'Suggest edits', exact: true }).filter({ visible: true }).first().click()
-    )));
-    check(Array.isArray(edits.suggestions) && edits.suggestions.length > 0);
-    const proposed = record(edits.suggestions[0]).replacementText;
-    check(typeof proposed === 'string' && proposed.trim().length > 0);
-    await page.getByRole('tab', { name: 'Suggestions', exact: true }).click();
-    await wait(page.getByText(proposed, { exact: true })).toBeVisible();
-    report.stages.push(stage);
-
     stage = 'schools';
     const schoolIds: string[] = [];
     for (const school of schools) {
@@ -357,6 +339,33 @@ async function main() {
     check((await list(schoolListRoutes.list())).some((item) => item.schoolId === savedSchoolId));
     report.stages.push(stage);
 
+    await goto('/essays');
+    await selectEssay(titles[0]);
+    await wait(editor()).toHaveValue(nextDrafts[1]);
+
+    stage = 'essay_review';
+    const review = record(await payload(await runAi(page, essayAiRoutes.review(), () =>
+      page.getByRole('button', { name: 'AI Review', exact: true }).click()
+    )));
+    check(typeof review.overallScore === 'number' && review.overallScore >= 0 && review.overallScore <= 10);
+    check(typeof review.verdict === 'string' && review.verdict.trim().length > 0);
+    await page.getByRole('tab', { name: 'Review', exact: true }).click();
+    const reviewPanel = page.getByRole('tabpanel', { name: 'Review' });
+    await wait(reviewPanel.getByText(`${review.overallScore}/10`, { exact: true })).toBeVisible();
+    await screenshot(reviewPanel, 'essay-review.png');
+    report.stages.push(stage);
+
+    stage = 'essay_suggestions';
+    const edits = record(await payload(await runAi(page, essayAiRoutes.suggestEdits(), () =>
+      page.getByRole('button', { name: 'Suggest edits', exact: true }).filter({ visible: true }).first().click()
+    )));
+    check(Array.isArray(edits.suggestions) && edits.suggestions.length > 0);
+    const proposed = record(edits.suggestions[0]).replacementText;
+    check(typeof proposed === 'string' && proposed.trim().length > 0);
+    await page.getByRole('tab', { name: 'Suggestions', exact: true }).click();
+    await wait(page.getByText(proposed, { exact: true })).toBeVisible();
+    report.stages.push(stage);
+
     stage = 'ordinary_ai_chat';
     await goto('/ai');
     await page.getByPlaceholder('Type your question...', { exact: true }).fill(
@@ -382,8 +391,9 @@ async function main() {
     report.cleanup.standardLogout = true;
     report.stages.push(stage);
   } catch {
-    report.failedStage = stage;
+    report.failedStage = browserTimedOut ? 'browser_timeout' : stage;
   } finally {
+    clearTimeout(browserDeadline);
     try {
       if (browser) {
         await browser.close();
