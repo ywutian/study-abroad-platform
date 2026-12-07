@@ -63,11 +63,12 @@ describe('dedicated chat boundary', () => {
     expect(() => resolve({ ...dedicated, OPENAI_CHAT_TOKEN_LIMIT_MODE: 'application', OPENAI_CHAT_TRANSPORT: 'json' })).toThrow('OPENAI_CHAT configuration');
   });
   it('rejects an oversized subscription response and aborts its transport', async () => {
-    const mock = jest.fn().mockResolvedValue(sse());
+    const oversized = (await sse().text()).replace('"content":"OK"', `"content":"${'X'.repeat(40)}"`);
+    const mock = jest.fn().mockResolvedValue(new Response(oversized));
     global.fetch = mock;
     await expect(new OpenAIProvider(config({
       ...dedicated, OPENAI_CHAT_TOKEN_LIMIT_MODE: 'application',
-    })).chat({ model: 'gpt-5.4', systemPrompt: '', messages: [], maxTokens: 0.1 }))
+    })).chat({ model: 'gpt-5.4', systemPrompt: '', messages: [], maxTokens: 1 }))
       .rejects.toMatchObject({ code: 'OUTPUT_LIMIT', retryable: false });
     expect(mock.mock.calls[0][1].signal.aborted).toBe(true);
   });
