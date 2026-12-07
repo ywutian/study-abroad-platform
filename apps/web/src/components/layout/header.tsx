@@ -289,7 +289,7 @@ function MoreMegaMenu({
 }
 
 /** Right-side header actions: language switcher, theme toggle, user menu */
-function HeaderActions() {
+export function HeaderActions() {
   const t = useTranslations();
   const pathname = usePathname();
   const router = useRouter();
