@@ -77,7 +77,7 @@ async function main() {
       if (!complete) process.exitCode = 1;
     } finally {
       clearTimeout(timer); controller.abort();
-      await reader?.cancel().catch(() => undefined);
+      void reader?.cancel().catch(() => undefined);
     }
     return;
   }
