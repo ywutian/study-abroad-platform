@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
+import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import messages from '@/messages/en.json';
 import { SchoolOverviewTab } from './school-overview-tab';
@@ -12,14 +13,18 @@ const school = {
   country: 'US',
 };
 
-function renderOverview(deadlineData: Pick<SchoolDetail, 'deadlines' | 'metadata'>) {
-  render(
+function schoolOverview(deadlineData: Pick<SchoolDetail, 'deadlines' | 'metadata'>) {
+  return (
     <QueryClientProvider client={new QueryClient()}>
       <NextIntlClientProvider locale="en" messages={messages} timeZone="America/Los_Angeles">
         <SchoolOverviewTab school={{ ...school, ...deadlineData }} />
       </NextIntlClientProvider>
     </QueryClientProvider>
   );
+}
+
+function renderOverview(deadlineData: Pick<SchoolDetail, 'deadlines' | 'metadata'>) {
+  return render(schoolOverview(deadlineData));
 }
 
 describe('school overview application deadlines', () => {
@@ -72,5 +77,48 @@ describe('school overview application deadlines', () => {
 
     expect(screen.getByText('Current-cycle deadlines unavailable')).toBeInTheDocument();
     expect(screen.queryByText('RD Regular Decision')).not.toBeInTheDocument();
+  });
+
+  it('hydrates across midnight and keeps the deadline open through the visitor’s calendar day', () => {
+    vi.setSystemTime(new Date('2027-01-06T00:30:00.000Z'));
+    const ui = schoolOverview({
+      deadlines: [
+        { year: 2027, round: 'RD', applicationDeadline: '2027-01-05T23:59:00.000Z' },
+      ],
+    });
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    vi.stubEnv('TZ', 'UTC');
+    container.innerHTML = renderToString(ui);
+
+    const onRecoverableError = vi.fn();
+    vi.stubEnv('TZ', 'America/Los_Angeles');
+    render(ui, { container, hydrate: true, onRecoverableError });
+
+    expect(onRecoverableError).not.toHaveBeenCalled();
+    expect(screen.getByText('Jan 5, 2027')).toBeInTheDocument();
+    expect(screen.queryByText('Closed')).not.toBeInTheDocument();
+  });
+
+  it('hydrates across the August rollover before choosing the visitor’s application cycle', () => {
+    vi.setSystemTime(new Date('2026-08-01T00:30:00.000Z'));
+    const ui = schoolOverview({
+      deadlines: [
+        { year: 2026, round: 'RD', applicationDeadline: '2026-01-05T00:00:00.000Z' },
+        { year: 2027, round: 'RD', applicationDeadline: '2027-01-05T00:00:00.000Z' },
+      ],
+    });
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    vi.stubEnv('TZ', 'UTC');
+    container.innerHTML = renderToString(ui);
+
+    const onRecoverableError = vi.fn();
+    vi.stubEnv('TZ', 'America/Los_Angeles');
+    render(ui, { container, hydrate: true, onRecoverableError });
+
+    expect(onRecoverableError).not.toHaveBeenCalled();
+    expect(screen.getByText('2025-2026 Cycle')).toBeInTheDocument();
+    expect(screen.getByText('Jan 5, 2026')).toBeInTheDocument();
   });
 });

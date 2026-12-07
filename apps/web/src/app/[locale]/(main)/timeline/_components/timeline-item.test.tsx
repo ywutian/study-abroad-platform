@@ -1,13 +1,14 @@
 import { QueryClient, QueryClientProvider, useMutation } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
-import { NextIntlClientProvider, useFormatter } from 'next-intl';
-import { describe, expect, it } from 'vitest';
+import { NextIntlClientProvider, useFormatter, useTranslations } from 'next-intl';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import messages from '@/messages/en.json';
 import { TimelineItem } from './timeline-item';
-import { formatDate, getDaysUntil } from './timeline.helpers';
+import { formatDate, formatDaysUntil, getDaysUntil } from './timeline.helpers';
 
 function SchoolApplicationTimeline() {
   const formatter = useFormatter();
+  const t = useTranslations('timeline');
   const toggleTaskMutation = useMutation({ mutationFn: async (id: string) => id });
 
   return (
@@ -33,7 +34,7 @@ function SchoolApplicationTimeline() {
       toggleTaskMutation={toggleTaskMutation}
       formatDate={(date) => formatDate(date, formatter)}
       getDaysUntil={getDaysUntil}
-      formatDaysUntil={() => ''}
+      formatDaysUntil={(days) => formatDaysUntil(days, t)}
       getStatusBadge={() => null}
       getRoundBadge={() => null}
       setDeleteTarget={() => {}}
@@ -41,21 +42,40 @@ function SchoolApplicationTimeline() {
   );
 }
 
+function renderTimeline() {
+  return render(
+    <QueryClientProvider client={new QueryClient()}>
+      <NextIntlClientProvider
+        locale="en"
+        messages={messages}
+        timeZone="Asia/Shanghai"
+        formats={{ dateTime: { medium: { year: 'numeric', month: 'short', day: 'numeric' } } }}
+      >
+        <SchoolApplicationTimeline />
+      </NextIntlClientProvider>
+    </QueryClientProvider>
+  );
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+});
+
 describe('school application timeline', () => {
   it('keeps the admissions calendar date for a visitor in Shanghai', () => {
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <NextIntlClientProvider
-          locale="en"
-          messages={messages}
-          timeZone="Asia/Shanghai"
-          formats={{ dateTime: { medium: { year: 'numeric', month: 'short', day: 'numeric' } } }}
-        >
-          <SchoolApplicationTimeline />
-        </NextIntlClientProvider>
-      </QueryClientProvider>
-    );
+    renderTimeline();
 
     expect(screen.getByText('Registration Deadline: Jan 5, 2027')).toBeInTheDocument();
+  });
+
+  it('shows today in California when the deadline date has passed in UTC', () => {
+    vi.stubEnv('TZ', 'America/Los_Angeles');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2027-01-06T00:30:00.000Z'));
+
+    renderTimeline();
+
+    expect(screen.getByText('Today')).toBeInTheDocument();
   });
 });

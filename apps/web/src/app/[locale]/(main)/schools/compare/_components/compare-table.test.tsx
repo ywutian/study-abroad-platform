@@ -29,7 +29,7 @@ function Comparison() {
           name: 'Massachusetts Institute of Technology',
           country: 'US',
           graduationRate: 95,
-          retentionRate: 99.08,
+          retentionRate: 0.9908,
           qsRank: 1,
         },
       ]}
@@ -50,7 +50,7 @@ function renderComparison() {
 }
 
 describe('school comparison table', () => {
-  it('shows graduation and retention as percentages already on a 0–100 scale', () => {
+  it('shows percentage and legacy fractional rates on the same 0–100 scale', () => {
     renderComparison();
 
     const graduation = within(screen.getByRole('row', { name: /Graduation Rate/ }));
