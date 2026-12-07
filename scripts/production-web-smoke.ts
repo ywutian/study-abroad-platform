@@ -11,6 +11,7 @@ import {
   essayAiRoutes,
   profileRoutes,
   schoolListRoutes,
+  timelineRoutes,
 } from '../packages/shared/src/constants/api-routes';
 
 const webOrigin = 'https://www.lumniedu.com';
@@ -101,6 +102,8 @@ async function main() {
       versionsInaccessible: false,
       schoolListDeleted: 0,
       schoolListEmpty: false,
+      timelinesDeleted: 0,
+      timelinesEmpty: false,
       scoresEmpty: false,
       aiDataEmpty: false,
       standardLogout: false,
@@ -445,6 +448,17 @@ async function main() {
           }
           cleanup.schoolListEmpty = (await list(schoolListRoutes.list())).length === 0;
           check(cleanup.schoolListEmpty);
+        });
+        await retire('cleanup_timelines', async () => {
+          // Bookmarking a school also creates its application timeline and tasks.
+          const timelines = await list(timelineRoutes.mine());
+          check(timelines.every((timeline) => timeline.schoolId === savedSchoolId));
+          for (const timeline of timelines) {
+            check((await request(`${timelineRoutes.mine()}/${id(timeline.id)}`, 'DELETE')).ok);
+            cleanup.timelinesDeleted++;
+          }
+          cleanup.timelinesEmpty = (await list(timelineRoutes.mine())).length === 0;
+          check(cleanup.timelinesEmpty);
         });
         await retire('cleanup_scores', async () => {
           // This path does not need a score or a manually populated profile.
