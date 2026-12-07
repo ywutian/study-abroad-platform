@@ -70,13 +70,12 @@ export function essayEditor(page: Page) {
 
 async function finishEssayFormTour(page: Page) {
   const guide = page.locator('.driver-popover');
-  const opened = await guide
-    .waitFor({ state: 'visible', timeout: 1500 })
-    .then(
-      () => true,
-      () => false
-    );
-  if (!opened) return;
+  try {
+    await guide.waitFor({ state: 'visible', timeout: 1500 });
+  } catch (error) {
+    if (error instanceof Error && error.name === 'TimeoutError') return;
+    throw error;
+  }
 
   const advance = guide.locator('.driver-popover-next-btn');
   for (const label of ['Next', 'Done']) {
