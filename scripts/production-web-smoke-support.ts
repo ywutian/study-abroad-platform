@@ -111,6 +111,17 @@ export async function createEssay(
   return essayId;
 }
 
+export function createScreenshotWriter(
+  evidenceDir: string,
+  report: ReturnType<typeof createSmokeReport>
+) {
+  return async (target: ReturnType<Page['locator']>, filename: string) => {
+    await mkdir(evidenceDir, { recursive: true });
+    await target.screenshot({ path: join(evidenceDir, filename), animations: 'disabled' });
+    report.screenshots.push(filename);
+  };
+}
+
 export async function captureEssayFailure(
   page: Page | undefined,
   evidenceDir: string,

@@ -1,5 +1,4 @@
 import { randomBytes } from 'node:crypto';
-import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium, type Page, type Response as BrowserResponse } from '@playwright/test';
 import {
@@ -33,6 +32,7 @@ import {
   observeChat,
   chatDisplayPrefix,
   createSmokeReport,
+  createScreenshotWriter,
   createEssay,
   essayEditor,
   captureEssayFailure,
@@ -66,6 +66,7 @@ async function main() {
   const credentials = { email, password };
   const evidenceDir = join(process.cwd(), 'e2e-report', 'production-web-smoke');
   const report = createSmokeReport();
+  const screenshot = createScreenshotWriter(evidenceDir, report);
   let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
   let evidencePage: Page | undefined;
   let registrationAttempted = false;
@@ -135,12 +136,6 @@ async function main() {
     } finally {
       permittedAiPath = undefined;
     }
-  }
-
-  async function screenshot(target: ReturnType<Page['locator']>, filename: string) {
-    await mkdir(evidenceDir, { recursive: true });
-    await target.screenshot({ path: join(evidenceDir, filename), animations: 'disabled' });
-    report.screenshots.push(filename);
   }
 
   try {
@@ -380,7 +375,7 @@ async function main() {
     await logout();
     await goto('/essays');
     await wait(page).toHaveURL(/\/en\/login(?:\?|$)/);
-    check(!browserGuardRejected);
+    check(!browserGuardRejected && !report.react185);
     report.cleanup.standardLogout = true;
     report.stages.push(stage);
   } catch {
