@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { profileRoutes } from '@study-abroad/shared';
+import { essayAiRoutes, profileRoutes } from '@study-abroad/shared';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TourProvider } from '@/components/features/onboarding/tour-provider';
@@ -8,7 +8,13 @@ import { QueryProvider } from '@/components/providers/query-provider';
 import { apiClient } from '@/lib/api';
 import messages from '@/messages/en.json';
 import { setAuthFromLogin, useAuthStore } from '@/stores/auth';
-import type { Essay, EssayRevision, EssaySuggestion } from '@/types/essay';
+import type {
+  Essay,
+  EssayReview,
+  EssayRevision,
+  EssaySuggestEditsResult,
+  EssaySuggestion,
+} from '@/types/essay';
 import EssaysPage from './page';
 
 const route = vi.hoisted(() => ({ replace: vi.fn() }));
@@ -28,6 +34,7 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/components/layout/header', () => ({ Header: () => null }));
 
 vi.mock('@/lib/api', () => ({
+  STALE_TIME: { DYNAMIC: 60_000 },
   apiClient: { delete: vi.fn(), get: vi.fn(), post: vi.fn(), put: vi.fn() },
 }));
 
@@ -44,6 +51,15 @@ const second: Essay = {
   id: 'second',
   title: 'Second application draft',
   content: 'Private second essay body.',
+};
+
+const firstReview: EssayReview = {
+  overallScore: 8,
+  scores: { clarity: 8, uniqueness: 8, storytelling: 8, authenticity: 8, language: 8 },
+  strengths: ['Specific opening scene.'],
+  weaknesses: ['The last paragraph needs more detail.'],
+  suggestions: ['Describe the outcome.'],
+  verdict: 'The first essay makes a clear case.',
 };
 
 const editorPlaceholder = messages.essays.placeholder.content;
@@ -91,6 +107,21 @@ function renderEssays(onNavigate?: () => void) {
 
 function editor() {
   return screen.getAllByPlaceholderText(editorPlaceholder)[0];
+}
+
+function selectEssay(essay: Essay) {
+  fireEvent.click(screen.getAllByRole('button', { name: new RegExp(essay.title) })[0]);
+}
+
+function openReview() {
+  fireEvent.mouseDown(
+    screen.getAllByRole('tab', { name: messages.essays.workbench.tabs.review })[0],
+    { button: 0, ctrlKey: false }
+  );
+}
+
+function reviewButton() {
+  return screen.getAllByRole('button', { name: messages.essays.aiActions.review })[0];
 }
 
 describe('essay editing', () => {
@@ -143,6 +174,164 @@ describe('essay editing', () => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
     vi.resetAllMocks();
+  });
+
+  it('creates a separate essay while preserving the draft that was already open', async () => {
+    const created: Essay = {
+      ...first,
+      id: 'new-essay',
+      title: 'A separate application essay',
+      content: 'This is a new essay for a different application.',
+    };
+    vi.mocked(apiClient.post).mockImplementation(async () => {
+      savedEssays = [created, ...savedEssays];
+      return created;
+    });
+
+    renderEssays();
+    await waitFor(() => expect(editor()).toHaveValue(first.content));
+    fireEvent.click(screen.getAllByRole('button', { name: messages.essays.new })[0]);
+    const form = within(await screen.findByRole('dialog'));
+    fireEvent.change(form.getByPlaceholderText(messages.essays.placeholder.title), {
+      target: { value: created.title },
+    });
+    fireEvent.change(form.getByPlaceholderText(editorPlaceholder), {
+      target: { value: created.content },
+    });
+    fireEvent.click(form.getByRole('button', { name: messages.common.save }));
+
+    await waitFor(() =>
+      expect(apiClient.post).toHaveBeenCalledExactlyOnceWith(
+        profileRoutes.essays(),
+        expect.objectContaining({ title: created.title, content: created.content })
+      )
+    );
+    expect(apiClient.put).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(editor()).toHaveValue(created.content);
+    selectEssay(first);
+    expect(editor()).toHaveValue(first.content);
+  });
+
+  it('only displays a completed review on the essay that was scored', async () => {
+    vi.mocked(apiClient.post).mockResolvedValueOnce(firstReview);
+
+    renderEssays();
+    await waitFor(() => expect(editor()).toHaveValue(first.content));
+    openReview();
+    fireEvent.click(reviewButton());
+    await screen.findByText(firstReview.verdict);
+
+    selectEssay(second);
+    expect(editor()).toHaveValue(second.content);
+    expect(screen.queryByText(firstReview.verdict)).not.toBeInTheDocument();
+    expect(screen.getByText(messages.essays.workbench.review.emptyTitle)).toBeInTheDocument();
+
+    selectEssay(first);
+    expect(screen.getByText(firstReview.verdict)).toBeInTheDocument();
+  });
+
+  it('keeps a late review on the essay that requested it when another essay is open', async () => {
+    let finishReview!: (review: EssayReview) => void;
+    const pendingReview = new Promise<EssayReview>((resolve) => {
+      finishReview = resolve;
+    });
+    vi.mocked(apiClient.post).mockReturnValueOnce(pendingReview);
+
+    renderEssays();
+    await waitFor(() => expect(editor()).toHaveValue(first.content));
+    openReview();
+    fireEvent.click(reviewButton());
+    await waitFor(() =>
+      expect(apiClient.post).toHaveBeenCalledExactlyOnceWith(
+        essayAiRoutes.review(),
+        { essayId: first.id },
+        expect.objectContaining({ directApi: true })
+      )
+    );
+    expect(reviewButton()).toBeDisabled();
+
+    selectEssay(second);
+    expect(editor()).toHaveValue(second.content);
+    await act(async () => {
+      finishReview(firstReview);
+      await pendingReview;
+    });
+    await waitFor(() => expect(reviewButton()).toBeEnabled());
+    expect(screen.queryByText(firstReview.verdict)).not.toBeInTheDocument();
+    expect(screen.getByText(messages.essays.workbench.review.emptyTitle)).toBeInTheDocument();
+
+    selectEssay(first);
+    await screen.findByText(firstReview.verdict);
+  });
+
+  it('refreshes the original essay when suggestions finish while another essay is open', async () => {
+    const revision: EssayRevision = {
+      id: 'before-suggestions',
+      essayId: first.id,
+      title: first.title,
+      content: first.content,
+      wordCount: 4,
+      reason: 'Version saved for the first essay suggestions.',
+      source: 'ai',
+      createdAt: first.createdAt,
+    };
+    const suggestion: EssaySuggestion = {
+      id: 'first-suggestion',
+      essayId: first.id,
+      kind: 'clarity',
+      originalText: first.content,
+      replacementText: 'A clearer opening for the first essay.',
+      reason: 'Show the decision through a concrete example.',
+      status: 'PENDING',
+      insertMode: 'replace',
+      createdAt: first.createdAt,
+      updatedAt: first.updatedAt,
+    };
+    let suggestionsReady = false;
+    let finishSuggestions!: (result: EssaySuggestEditsResult) => void;
+    const pendingSuggestions = new Promise<EssaySuggestEditsResult>((resolve) => {
+      finishSuggestions = resolve;
+    });
+    vi.mocked(apiClient.post).mockReturnValueOnce(pendingSuggestions);
+    vi.mocked(apiClient.get).mockImplementation(async (path) => {
+      if (path === profileRoutes.essays()) return savedEssays;
+      if (suggestionsReady && path === profileRoutes.essaySuggestions(first.id)) return [suggestion];
+      if (suggestionsReady && path === profileRoutes.essayRevisions(first.id)) return [revision];
+      return [];
+    });
+    const suggestButton = () =>
+      screen.getAllByRole('button', { name: messages.essays.workbench.actions.suggest })[0];
+
+    renderEssays();
+    await waitFor(() => expect(editor()).toHaveValue(first.content));
+    await screen.findByText(messages.essays.workbench.suggestions.emptyTitle);
+    fireEvent.click(suggestButton());
+    await waitFor(() =>
+      expect(apiClient.post).toHaveBeenCalledExactlyOnceWith(
+        essayAiRoutes.suggestEdits(),
+        { essayId: first.id, style: 'concise' },
+        expect.objectContaining({ directApi: true })
+      )
+    );
+
+    selectEssay(second);
+    expect(editor()).toHaveValue(second.content);
+    await act(async () => {
+      suggestionsReady = true;
+      finishSuggestions({ suggestions: [suggestion], revisionId: revision.id, tokenUsed: 20 });
+      await pendingSuggestions;
+    });
+    await waitFor(() => expect(suggestButton()).toBeEnabled());
+    expect(screen.queryByText(suggestion.replacementText)).not.toBeInTheDocument();
+
+    selectEssay(first);
+    await screen.findByText(suggestion.replacementText);
+    fireEvent.mouseDown(
+      screen.getAllByRole('tab', { name: messages.essays.workbench.tabs.versions })[0],
+      { button: 0, ctrlKey: false }
+    );
+    await screen.findByText(revision.reason!);
   });
 
   it('waits for typing to settle before saving the latest text', async () => {
