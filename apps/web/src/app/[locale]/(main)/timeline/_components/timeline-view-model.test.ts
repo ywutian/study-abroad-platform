@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { PersonalEventResponse, TimelineResponse } from '@/types/timeline';
 import {
   buildTimelineBoardModel,
@@ -93,6 +93,26 @@ describe('timeline view model', () => {
     expect(model.archivedTimelines.map((item) => item.id)).toEqual(['stale-school']);
     expect(model.archivedPersonalEvents.map((item) => item.id)).toEqual(['stale-event']);
     expect(model.metrics.overdue).toBe(2);
+  });
+
+  it('keeps school applications actionable through the visitor’s deadline day', () => {
+    vi.stubEnv('TZ', 'America/Los_Angeles');
+    try {
+      const deadline = '2027-01-05T23:59:00.000Z';
+      const model = buildTimelineBoardModel(
+        [school({ applicationYear: 2027, deadline })],
+        [personal({ deadline })],
+        new Date('2027-01-06T00:30:00.000Z')
+      );
+
+      expect(model.todoItems.map(({ id, daysUntil }) => ({ id, daysUntil }))).toEqual([
+        { id: 'school-1', daysUntil: 0 },
+      ]);
+      expect(model.archivedTimelines).toEqual([]);
+      expect(model.archivedPersonalEvents.map(({ id }) => id)).toEqual(['event-1']);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('keeps an upcoming event actionable after its registration deadline passes', () => {
