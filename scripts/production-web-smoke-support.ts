@@ -248,7 +248,10 @@ export function observeChat(page: Page) {
   );
 }
 
-export async function prepareOrdinaryChat(page: Page, report: ReturnType<typeof createSmokeReport>) {
+export async function prepareOrdinaryChat(
+  page: Page,
+  report: ReturnType<typeof createSmokeReport>
+) {
   report.failedSubstep = 'chat_wait_authenticated_ui';
   await wait(page.getByRole('button', { name: 'User menu', exact: true })).toBeVisible();
   const composer = page.getByPlaceholder('Type your question...', { exact: true });
