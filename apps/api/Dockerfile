@@ -16,6 +16,7 @@ COPY apps/api/package.json ./apps/api/
 COPY apps/web/package.json ./apps/web/
 COPY apps/mobile/package.json ./apps/mobile/
 COPY packages/ ./packages/
+COPY patches/ ./patches/
 
 # Install all dependencies
 RUN pnpm install --frozen-lockfile
