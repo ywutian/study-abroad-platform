@@ -144,6 +144,7 @@ export function createSmokeReport() {
     startedAt: new Date().toISOString(),
     stages: [] as string[],
     failedStage: null as string | null,
+    registrationHttpStatus: null as number | null,
     lastHttpStatus: null as number | null,
     aiRequests: 0,
     saveRequests: 0,

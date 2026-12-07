@@ -2,7 +2,10 @@ import { randomBytes } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium, type Page, type Response as BrowserResponse } from '@playwright/test';
-import { unwrapAcceptancePayload } from '../apps/api/scripts/ai-agent-harness-acceptance-support';
+import {
+  createSyntheticHarnessIdentity,
+  unwrapAcceptancePayload,
+} from '../apps/api/scripts/ai-agent-harness-acceptance-support';
 import {
   authRoutes,
   essayAiRoutes,
@@ -46,7 +49,7 @@ async function main() {
 
   const nonce = randomBytes(16).toString('hex');
   const email = `web-smoke-${nonce}@example.invalid`;
-  const password = `Smoke9!${randomBytes(24).toString('hex')}`;
+  const password = createSyntheticHarnessIdentity().syntheticPassword;
   const titles = [`Calendar draft ${nonce}`, `Campus draft ${nonce}`];
   const firstDraft =
     'I helped our school library, where we was organizing a weekend book exchange.';
@@ -220,9 +223,9 @@ async function main() {
 
     stage = 'register';
     registrationAttempted = true;
-    captureSession(
-      await payload(await request(authRoutes.register(), 'POST', { ...credentials, locale: 'en' }))
-    );
+    const registration = await request(authRoutes.register(), 'POST', { ...credentials, locale: 'en' });
+    report.registrationHttpStatus = registration.status;
+    captureSession(await payload(registration));
     matchesIdentity(await payload(await request(userPath)));
     report.stages.push(stage);
 
