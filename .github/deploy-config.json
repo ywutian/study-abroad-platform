@@ -10,7 +10,7 @@
     "baseUrl": "https://api.openai.com/v1",
     "productionEmbeddingBaseUrl": "https://api.openai.com/v1",
     "productionEmbeddingSecret": "openai-platform-api-key",
-    "productionEmbeddingSecretVersion": 2,
+    "productionEmbeddingSecretVersion": 3,
     "productionChat": {
       "model": "gpt-6-luna",
       "baseUrl": "https://claude-relay.liziqiao.com/openai/v1",
