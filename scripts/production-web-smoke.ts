@@ -22,8 +22,11 @@ const aiDataPath = '/ai-agent/user-data';
 const chatPath = '/ai-agent/chat';
 const aiPaths = [essayAiRoutes.review(), essayAiRoutes.suggestEdits(), chatPath];
 const browserPosts = new Set([
-  authRoutes.login(), authRoutes.logout(), authRoutes.refresh(),
-  profileRoutes.essays(), schoolListRoutes.list(),
+  authRoutes.login(),
+  authRoutes.logout(),
+  authRoutes.refresh(),
+  profileRoutes.essays(),
+  schoolListRoutes.list(),
 ]);
 const schools = [
   { name: 'Stanford University', deadline: 'Jan 5, 2027' },
@@ -58,79 +61,86 @@ function isResponse(path: string, method: string) {
 }
 
 function observeChat(page: Page) {
-  return page.evaluateHandle(({ path, origins }) => {
-    const observed = { finished: false, done: false, forbidden: false, answer: '' };
-    const maxBytes = 16 * 1024;
-    const forbiddenTypes = ['error', 'approval_required', 'run_paused', 'tool_start'];
-    const originalFetch = window.fetch.bind(window);
+  return page.evaluateHandle(
+    ({ path, origins }) => {
+      const observed = { finished: false, done: false, forbidden: false, answer: '' };
+      const maxBytes = 16 * 1024;
+      const forbiddenTypes = ['error', 'approval_required', 'run_paused', 'tool_start'];
+      const originalFetch = window.fetch.bind(window);
 
-    const watcher = {
-      async observe(response: Response) {
-        const reader = response.body?.getReader();
-        const decoder = new TextDecoder();
-        let bytes = 0;
-        let buffer = '';
-        try {
-          while (reader && bytes < maxBytes) {
-            const packet = await reader.read();
-            if (packet.done) break;
-            const kept = packet.value.subarray(0, maxBytes - bytes);
-            bytes += kept.byteLength;
-            buffer += decoder.decode(kept, { stream: true });
-            for (let newline = buffer.indexOf('\n'); newline >= 0; newline = buffer.indexOf('\n')) {
-              const line = buffer.slice(0, newline);
-              buffer = buffer.slice(newline + 1);
-              if (!line.startsWith('data:')) continue;
-              const data = line.slice('data:'.length).trim();
-              if (data === '[DONE]') return;
-              const event = JSON.parse(data) as {
-                type?: string;
-                content?: unknown;
-                response?: { message?: unknown };
-              };
-              if (event.type === 'done') {
-                if (!observed.answer && typeof event.response?.message === 'string') {
-                  observed.answer = event.response.message.slice(0, 512);
+      const watcher = {
+        async observe(response: Response) {
+          const reader = response.body?.getReader();
+          const decoder = new TextDecoder();
+          let bytes = 0;
+          let buffer = '';
+          try {
+            while (reader && bytes < maxBytes) {
+              const packet = await reader.read();
+              if (packet.done) break;
+              const kept = packet.value.subarray(0, maxBytes - bytes);
+              bytes += kept.byteLength;
+              buffer += decoder.decode(kept, { stream: true });
+              for (
+                let newline = buffer.indexOf('\n');
+                newline >= 0;
+                newline = buffer.indexOf('\n')
+              ) {
+                const line = buffer.slice(0, newline);
+                buffer = buffer.slice(newline + 1);
+                if (!line.startsWith('data:')) continue;
+                const data = line.slice('data:'.length).trim();
+                if (data === '[DONE]') return;
+                const event = JSON.parse(data) as {
+                  type?: string;
+                  content?: unknown;
+                  response?: { message?: unknown };
+                };
+                if (event.type === 'done') {
+                  if (!observed.answer && typeof event.response?.message === 'string') {
+                    observed.answer = event.response.message.slice(0, 512);
+                  }
+                  observed.done = true;
+                  return;
                 }
-                observed.done = true;
-                return;
-              }
-              if (event.type && forbiddenTypes.includes(event.type)) {
-                observed.forbidden = true;
-                return;
-              }
-              if (event.type === 'content' && typeof event.content === 'string') {
-                observed.answer += event.content.slice(0, 512 - observed.answer.length);
+                if (event.type && forbiddenTypes.includes(event.type)) {
+                  observed.forbidden = true;
+                  return;
+                }
+                if (event.type === 'content' && typeof event.content === 'string') {
+                  observed.answer += event.content.slice(0, 512 - observed.answer.length);
+                }
               }
             }
-          }
-        } finally {
-          observed.finished = true;
-          // The application cancels its own reader on done. Release the clone too.
-          void reader?.cancel().catch(() => {});
-        }
-      },
-    };
-
-    window.fetch = async (...args) => {
-      const response = await originalFetch(...args);
-      const [input, init] = args;
-      const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
-      const url = response.url && new URL(response.url);
-      if (method === 'POST' && url && origins.includes(url.origin) && url.pathname === path) {
-        window.fetch = originalFetch;
-        try {
-          void watcher.observe(response.clone()).catch(() => {
+          } finally {
             observed.finished = true;
-          });
-        } catch {
-          observed.finished = true;
+            // The application cancels its own reader on done. Release the clone too.
+            void reader?.cancel().catch(() => {});
+          }
+        },
+      };
+
+      window.fetch = async (...args) => {
+        const response = await originalFetch(...args);
+        const [input, init] = args;
+        const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
+        const url = response.url && new URL(response.url);
+        if (method === 'POST' && url && origins.includes(url.origin) && url.pathname === path) {
+          window.fetch = originalFetch;
+          try {
+            void watcher.observe(response.clone()).catch(() => {
+              observed.finished = true;
+            });
+          } catch {
+            observed.finished = true;
+          }
         }
-      }
-      return response;
-    };
-    return observed;
-  }, { path: `/api/v1${chatPath}`, origins: [webOrigin, ...apiOrigins] });
+        return response;
+      };
+      return observed;
+    },
+    { path: `/api/v1${chatPath}`, origins: [webOrigin, ...apiOrigins] }
+  );
 }
 
 async function main() {
@@ -150,7 +160,8 @@ async function main() {
   const email = `web-smoke-${nonce}@example.invalid`;
   const password = `Smoke9!${randomBytes(24).toString('hex')}`;
   const titles = [`Calendar draft ${nonce}`, `Campus draft ${nonce}`];
-  const firstDraft = 'I helped our school library, where we was organizing a weekend book exchange.';
+  const firstDraft =
+    'I helped our school library, where we was organizing a weekend book exchange.';
   const nextDrafts = [
     `${firstDraft} I sorted the donations by reading level.`,
     `${firstDraft} I sorted the donations by reading level and invited two classmates to help.`,
@@ -263,7 +274,10 @@ async function main() {
 
   try {
     browser = await chromium.launch({ headless: true, timeout: 30_000 });
-    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, serviceWorkers: 'block' });
+    const context = await browser.newContext({
+      viewport: { width: 1440, height: 1000 },
+      serviceWorkers: 'block',
+    });
     await context.route('**/*', (route) => {
       const req = route.request();
       const method = req.method();
@@ -322,8 +336,10 @@ async function main() {
       report.lastHttpStatus = response.status();
       check(response.ok());
     };
-    const editor = () => page.getByPlaceholder('Start writing...', { exact: true }).filter({ visible: true });
-    const selectEssay = (title: string) => page.getByRole('button', { name: new RegExp(title) }).click();
+    const editor = () =>
+      page.getByPlaceholder('Start writing...', { exact: true }).filter({ visible: true });
+    const selectEssay = (title: string) =>
+      page.getByRole('button', { name: new RegExp(title) }).click();
     const createEssay = async (title: string, text: string) => {
       await page.locator('[data-tour="essay-new"]').click();
       const form = page.getByRole('dialog', { name: 'Create Essay' });
@@ -343,7 +359,9 @@ async function main() {
 
     stage = 'register';
     registrationAttempted = true;
-    captureSession(await payload(await request(authRoutes.register(), 'POST', { ...credentials, locale: 'en' })));
+    captureSession(
+      await payload(await request(authRoutes.register(), 'POST', { ...credentials, locale: 'en' }))
+    );
     matchesIdentity(await payload(await request(userPath)));
     report.stages.push(stage);
 
@@ -384,12 +402,21 @@ async function main() {
     const schoolIds: string[] = [];
     for (const school of schools) {
       await goto('/schools');
-      await page.getByPlaceholder('Search school names...', { exact: true }).filter({ visible: true }).fill(school.name);
-      await page.getByRole('link', { name: school.name, exact: true }).filter({ visible: true }).first().click();
+      await page
+        .getByPlaceholder('Search school names...', { exact: true })
+        .filter({ visible: true })
+        .fill(school.name);
+      await page
+        .getByRole('link', { name: school.name, exact: true })
+        .filter({ visible: true })
+        .first()
+        .click();
       await wait(page).toHaveURL(/\/en\/schools\/[a-zA-Z0-9_-]+$/);
       const schoolId = id(new URL(page.url()).pathname.split('/').at(-1));
       schoolIds.push(schoolId);
-      await wait(page.getByRole('heading', { name: school.name, exact: true }).first()).toBeVisible();
+      await wait(
+        page.getByRole('heading', { name: school.name, exact: true }).first()
+      ).toBeVisible();
       await wait(page.getByText(school.deadline, { exact: true }).first()).toBeVisible();
       if (!savedSchoolId) {
         savedSchoolId = schoolId;
@@ -407,7 +434,9 @@ async function main() {
     await goto(`/schools/compare?${new URLSearchParams({ ids: schoolIds.join(',') })}`);
     const comparison = page.getByRole('table');
     for (const school of schools) {
-      await wait(comparison.getByRole('columnheader', { name: new RegExp(school.name) })).toBeVisible();
+      await wait(
+        comparison.getByRole('columnheader', { name: new RegExp(school.name) })
+      ).toBeVisible();
     }
     await wait(comparison.getByRole('row', { name: /Retention Rate/ })).toBeVisible();
     await wait(comparison.getByRole('row', { name: /QS Ranking/ })).toBeVisible();
@@ -420,10 +449,18 @@ async function main() {
     await wait(editor()).toHaveValue(nextDrafts[1]);
 
     stage = 'essay_review';
-    const review = record(await payload(await runAi(page, essayAiRoutes.review(), () =>
-      page.getByRole('button', { name: 'AI Review', exact: true }).click()
-    )));
-    check(typeof review.overallScore === 'number' && review.overallScore >= 0 && review.overallScore <= 10);
+    const review = record(
+      await payload(
+        await runAi(page, essayAiRoutes.review(), () =>
+          page.getByRole('button', { name: 'AI Review', exact: true }).click()
+        )
+      )
+    );
+    check(
+      typeof review.overallScore === 'number' &&
+        review.overallScore >= 0 &&
+        review.overallScore <= 10
+    );
     check(typeof review.verdict === 'string' && review.verdict.trim().length > 0);
     await page.getByRole('tab', { name: 'Review', exact: true }).click();
     const reviewPanel = page.getByRole('tabpanel', { name: 'Review' });
@@ -432,9 +469,17 @@ async function main() {
     report.stages.push(stage);
 
     stage = 'essay_suggestions';
-    const edits = record(await payload(await runAi(page, essayAiRoutes.suggestEdits(), () =>
-      page.getByRole('button', { name: 'Suggest edits', exact: true }).filter({ visible: true }).first().click()
-    )));
+    const edits = record(
+      await payload(
+        await runAi(page, essayAiRoutes.suggestEdits(), () =>
+          page
+            .getByRole('button', { name: 'Suggest edits', exact: true })
+            .filter({ visible: true })
+            .first()
+            .click()
+        )
+      )
+    );
     check(Array.isArray(edits.suggestions) && edits.suggestions.length > 0);
     const proposed = record(edits.suggestions[0]).replacementText;
     check(typeof proposed === 'string' && proposed.trim().length > 0);
@@ -444,9 +489,11 @@ async function main() {
 
     stage = 'ordinary_ai_chat';
     await goto('/ai');
-    await page.getByPlaceholder('Type your question...', { exact: true }).fill(
-      'In one short sentence, explain how an application calendar helps a student. Do not use tools or change any data.'
-    );
+    await page
+      .getByPlaceholder('Type your question...', { exact: true })
+      .fill(
+        'In one short sentence, explain how an application calendar helps a student. Do not use tools or change any data.'
+      );
     const observation = await observeChat(page);
     const stream = await runAi(page, chatPath, () =>
       page.getByRole('button', { name: 'Send message', exact: true }).click()
@@ -503,14 +550,18 @@ async function main() {
         };
         await retire('cleanup_essays', async () => {
           const essays = await list(profileRoutes.essays());
-          check(essays.length <= 2 && essays.every((essay) => titles.includes(String(essay.title))));
+          check(
+            essays.length <= 2 && essays.every((essay) => titles.includes(String(essay.title)))
+          );
           const ids = essays.map((essay) => id(essay.id));
           for (const essayId of ids) {
             check((await request(profileRoutes.essay(essayId), 'DELETE')).ok);
             cleanup.essaysDeleted++;
           }
           cleanup.essaysEmpty = (await list(profileRoutes.essays())).length === 0;
-          cleanup.versionsInaccessible = (await Promise.all(ids.map((essayId) => request(profileRoutes.essayRevisions(essayId))))).every((res) => res.status === 404);
+          cleanup.versionsInaccessible = (
+            await Promise.all(ids.map((essayId) => request(profileRoutes.essayRevisions(essayId))))
+          ).every((res) => res.status === 404);
           check(cleanup.essaysEmpty && cleanup.versionsInaccessible);
         });
         await retire('cleanup_school_list', async () => {
@@ -542,7 +593,12 @@ async function main() {
         await retire('cleanup_ai_data', async () => {
           check((await request(`${aiDataPath}/all`, 'DELETE')).ok);
           const stats = record(await payload(await request(`${aiDataPath}/stats`)));
-          cleanup.aiDataEmpty = ['totalMemories', 'totalConversations', 'totalMessages', 'totalEntities'].every((key) => stats[key] === 0);
+          cleanup.aiDataEmpty = [
+            'totalMemories',
+            'totalConversations',
+            'totalMessages',
+            'totalEntities',
+          ].every((key) => stats[key] === 0);
           check(cleanup.aiDataEmpty);
         });
         await retire('deactivate_account', async () => {
