@@ -1,8 +1,7 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback } from 'react';
 import { useTranslations } from 'next-intl';
-import { useTour, TOURS, type TourStep } from '@/components/features/onboarding/tour-provider';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -56,47 +55,8 @@ export function EssayFormDialog({
   autoOpenPromptSelector,
 }: EssayFormDialogProps) {
   const t = useTranslations();
-  const { registerTour, startTour, hasCompletedTour } = useTour();
 
   const [selectedPrompt, setSelectedPrompt] = useState<SelectedPrompt | null>(null);
-
-  // Register Essay Form Tour
-  useEffect(() => {
-    const steps: TourStep[] = [
-      {
-        id: 'essay-prompt-selector',
-        element: '[data-tour="essay-prompt-selector"]',
-        popover: {
-          title: t('essays.tour.form.step1.title'),
-          description: t('essays.tour.form.step1.desc'),
-          side: 'bottom',
-          align: 'start',
-        },
-      },
-      {
-        id: 'essay-content',
-        element: '[data-tour="essay-content"]',
-        popover: {
-          title: t('essays.tour.form.step2.title'),
-          description: t('essays.tour.form.step2.desc'),
-          side: 'top',
-          align: 'center',
-        },
-      },
-    ];
-    registerTour({
-      id: TOURS.ESSAYS_FORM,
-      steps,
-    });
-  }, [registerTour, t]);
-
-  // Auto-start Tour B when dialog opens for the first time
-  useEffect(() => {
-    if (isFormOpen && !hasCompletedTour(TOURS.ESSAYS_FORM)) {
-      const timer = setTimeout(() => startTour(TOURS.ESSAYS_FORM), 300);
-      return () => clearTimeout(timer);
-    }
-  }, [isFormOpen, hasCompletedTour, startTour]);
 
   const handlePromptSelect = useCallback(
     (prompt: SelectedPrompt) => {
@@ -178,7 +138,7 @@ export function EssayFormDialog({
           </div>
 
           {/* Prompt Selector */}
-          <div className="space-y-2" data-tour="essay-prompt-selector">
+          <div className="space-y-2">
             <PromptSelector
               onSelect={handlePromptSelect}
               onClear={handlePromptClear}
@@ -198,7 +158,7 @@ export function EssayFormDialog({
             />
           </div>
 
-          <div className="space-y-2" data-tour="essay-content">
+          <div className="space-y-2">
             <div className="flex items-center justify-between">
               <Label>{t('essays.label.content')}</Label>
               <WordLimitIndicator

@@ -68,27 +68,6 @@ export function essayEditor(page: Page) {
   return page.getByPlaceholder('Start writing...', { exact: true }).filter({ visible: true });
 }
 
-async function finishEssayFormTour(page: Page, required: boolean) {
-  const guide = page.locator('.driver-popover');
-  if (required) {
-    await wait(guide).toBeVisible();
-  } else {
-    try {
-      await guide.waitFor({ state: 'visible', timeout: 2000 });
-    } catch (error) {
-      if (error instanceof Error && error.name === 'TimeoutError') return false;
-      throw error;
-    }
-  }
-  const advance = guide.locator('.driver-popover-next-btn');
-  for (const label of ['Next', 'Done']) {
-    await wait(advance).toHaveText(label);
-    await advance.click();
-  }
-  await wait(guide).toBeHidden();
-  return true;
-}
-
 export async function fillEssayForm(
   page: Page,
   report: ReturnType<typeof createSmokeReport>,
@@ -100,9 +79,6 @@ export async function fillEssayForm(
   const form = createEssayForm(page);
   report.failedSubstep = 'show_essay_form';
   await wait(form).toBeVisible();
-  report.failedSubstep = 'finish_essay_form_tour';
-  const completedTour = await finishEssayFormTour(page, report.essayFormToursCompleted === 0);
-  if (completedTour) report.essayFormToursCompleted++;
   report.failedSubstep = 'fill_essay_title';
   await form.getByPlaceholder('Enter essay title').fill(title);
   report.failedSubstep = 'fill_essay_content';
@@ -267,7 +243,6 @@ export function createSmokeReport() {
     failedStage: null as string | null,
     failedSubstep: null as string | null,
     react185: false,
-    essayFormToursCompleted: 0,
     registrationHttpStatus: null as number | null,
     lastHttpStatus: null as number | null,
     aiRequests: 0,
