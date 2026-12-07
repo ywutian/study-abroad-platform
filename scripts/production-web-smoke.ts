@@ -223,7 +223,10 @@ async function main() {
 
     stage = 'register';
     registrationAttempted = true;
-    const registration = await request(authRoutes.register(), 'POST', { ...credentials, locale: 'en' });
+    const registration = await request(authRoutes.register(), 'POST', {
+      ...credentials,
+      locale: 'en',
+    });
     report.registrationHttpStatus = registration.status;
     captureSession(await payload(registration));
     matchesIdentity(await payload(await request(userPath)));
