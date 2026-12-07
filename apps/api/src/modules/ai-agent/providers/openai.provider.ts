@@ -12,7 +12,6 @@ import {
   LLMChatRequest,
   LLMChatResponse,
   LLMStreamChunk,
-  LLMMessage,
   LLMToolCall,
   LLMTokenUsage,
   LLMErrorCode,
@@ -21,6 +20,7 @@ import {
 } from './llm-provider.types';
 
 import { MODEL_CATALOG } from '../constants';
+import { toOpenAIMessages } from './openai-messages';
 import { resolveOpenAIChatConfig } from '../../../common/config/openai-chat.config';
 import {
   streamRoutedOpenAI,
@@ -222,7 +222,7 @@ export class OpenAIProvider implements ILLMProvider {
     request: LLMChatRequest,
     stream: boolean,
   ): Record<string, unknown> {
-    const messages = this.convertMessages(request);
+    const messages = toOpenAIMessages(request);
     const newGenModel = this.usesCompletionTokenParam(request.model);
     const body: Record<string, unknown> = {
       model: request.model,
@@ -300,63 +300,6 @@ export class OpenAIProvider implements ILLMProvider {
         false,
       );
     return Math.min(128 * 1024, budget * 8);
-  }
-
-  /**
-   * Convert provider-neutral messages to OpenAI format.
-   * Handles strict ordering: assistant(tool_calls) -> tool -> tool -> ...
-   */
-  private convertMessages(
-    request: LLMChatRequest,
-  ): Array<Record<string, unknown>> {
-    const result: Array<Record<string, unknown>> = [
-      { role: 'system', content: request.systemPrompt },
-    ];
-
-    // Pre-index tool messages by toolCallId
-    const toolMsgByCallId = new Map<string, LLMMessage>();
-    for (const msg of request.messages) {
-      if (msg.role === 'tool' && msg.toolCallId) {
-        toolMsgByCallId.set(msg.toolCallId, msg);
-      }
-    }
-
-    for (const msg of request.messages) {
-      if (msg.role === 'user') {
-        result.push({ role: 'user', content: msg.content });
-      } else if (msg.role === 'assistant') {
-        if (msg.toolCalls?.length) {
-          result.push({
-            role: 'assistant',
-            content: msg.content || null,
-            tool_calls: msg.toolCalls.map((tc) => ({
-              id: tc.id,
-              type: 'function',
-              function: {
-                name: tc.name,
-                arguments: JSON.stringify(tc.arguments),
-              },
-            })),
-          });
-          // Immediately append corresponding tool results
-          for (const tc of msg.toolCalls) {
-            const toolMsg = toolMsgByCallId.get(tc.id);
-            if (toolMsg) {
-              result.push({
-                role: 'tool',
-                content: toolMsg.content,
-                tool_call_id: tc.id,
-              });
-            }
-          }
-        } else {
-          result.push({ role: 'assistant', content: msg.content });
-        }
-      }
-      // Standalone tool messages are already appended above
-    }
-
-    return result;
   }
 
   private async doFetch(body: Record<string, unknown>): Promise<Response> {

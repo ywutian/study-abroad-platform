@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 import { OpenAIProvider } from './openai.provider';
+import { toOpenAIMessages } from './openai-messages';
 import { LLMErrorCode, LLMProviderError } from './llm-provider.types';
 
 describe('OpenAIProvider contract', () => {
@@ -100,6 +101,38 @@ describe('OpenAIProvider contract', () => {
       }),
     );
     expect(request.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('places tool results after their originating assistant message in call order', () => {
+    const call = (id: string) => ({ id, name: 'school', arguments: { id } });
+    const messages = toOpenAIMessages({
+      model: 'gpt-4o',
+      systemPrompt: 'system',
+      messages: [
+        { role: 'user', content: 'Compare schools' },
+        { role: 'assistant', content: null, toolCalls: [call('a'), call('b')] },
+        { role: 'tool', toolCallId: 'b', content: 'School B' },
+        { role: 'tool', toolCallId: 'a', content: 'School A' },
+        { role: 'tool', toolCallId: 'unrelated', content: 'Other' },
+        { role: 'assistant', content: 'Comparison' },
+      ],
+    });
+    expect(messages).toEqual([
+      { role: 'system', content: 'system' },
+      { role: 'user', content: 'Compare schools' },
+      {
+        role: 'assistant',
+        content: null,
+        tool_calls: ['a', 'b'].map((id) => ({
+          id,
+          type: 'function',
+          function: { name: 'school', arguments: JSON.stringify({ id }) },
+        })),
+      },
+      { role: 'tool', tool_call_id: 'a', content: 'School A' },
+      { role: 'tool', tool_call_id: 'b', content: 'School B' },
+      { role: 'assistant', content: 'Comparison' },
+    ]);
   });
 
   it('assembles streamed content and tool-call argument deltas', async () => {
