@@ -5,27 +5,12 @@ import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { GeistSans } from 'geist/font/sans';
 import { GeistMono } from 'geist/font/mono';
-import { Newsreader, Inter } from 'next/font/google';
 import {
   CRITICAL_COLOR_PALETTE_IDS,
   getThemeCssText,
   getWebThemeBootstrapScript,
 } from '@study-abroad/shared';
 import { THEME_CSS_HREF } from '@/lib/theme-css';
-
-const newsreader = Newsreader({
-  subsets: ['latin'],
-  weight: ['400', '500', '600'],
-  style: ['normal', 'italic'],
-  display: 'swap',
-  variable: '--font-newsreader',
-});
-
-const inter = Inter({
-  subsets: ['latin'],
-  display: 'swap',
-  variable: '--font-inter',
-});
 import { locales } from '@/lib/i18n/config';
 import { stripAdminNamespaces } from '@/lib/i18n/message-scope';
 import { Providers } from '@/components/providers';
@@ -34,6 +19,7 @@ import { OrganizationJsonLd, WebSiteJsonLd } from '@/components/seo';
 import { WebVitalsReporter } from '@/components/observability/web-vitals-reporter';
 import { env } from '@/lib/env';
 import { buildAlternates } from '@/lib/seo';
+import '../fonts.css';
 import '../globals.css';
 
 export async function generateMetadata({
@@ -93,9 +79,33 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
     <html
       lang={locale}
       suppressHydrationWarning
-      className={`${GeistSans.variable} ${GeistMono.variable} ${newsreader.variable} ${inter.variable}`}
+      className={`${GeistSans.variable} ${GeistMono.variable}`}
     >
       <head>
+        <link
+          rel="preload"
+          href="/fonts/newsreader-normal-latin.woff2"
+          as="font"
+          type="font/woff2"
+          crossOrigin="anonymous"
+          nonce={nonce}
+        />
+        <link
+          rel="preload"
+          href="/fonts/inter-normal-latin.woff2"
+          as="font"
+          type="font/woff2"
+          crossOrigin="anonymous"
+          nonce={nonce}
+        />
+        <link
+          rel="preload"
+          href="/fonts/newsreader-italic-latin.woff2"
+          as="font"
+          type="font/woff2"
+          crossOrigin="anonymous"
+          nonce={nonce}
+        />
         <script
           nonce={nonce}
           suppressHydrationWarning
