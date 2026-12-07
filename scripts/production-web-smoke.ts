@@ -83,8 +83,15 @@ function observeChat(page: Page) {
               if (!line.startsWith('data:')) continue;
               const data = line.slice('data:'.length).trim();
               if (data === '[DONE]') return;
-              const event = JSON.parse(data) as { type?: string; content?: unknown };
+              const event = JSON.parse(data) as {
+                type?: string;
+                content?: unknown;
+                response?: { message?: unknown };
+              };
               if (event.type === 'done') {
+                if (!observed.answer && typeof event.response?.message === 'string') {
+                  observed.answer = event.response.message.slice(0, 512);
+                }
                 observed.done = true;
                 return;
               }
