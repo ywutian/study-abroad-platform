@@ -15,7 +15,8 @@ async function request(path, body) {
 }
 async function chat(extra) {
   const response = await request('chat/completions', {
-    model, stream: true, max_completion_tokens: 512,
+    model, stream: true, max_completion_tokens: 512, reasoning_effort: 'none',
+    stream_options: { include_usage: true },
     messages: [{ role: 'user', content: 'Return a JSON object with ok set to true.' }], ...extra,
   });
   const reader = response.body.getReader();
