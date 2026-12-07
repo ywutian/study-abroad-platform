@@ -53,6 +53,7 @@ import {
 import { Logo } from '@/components/ui/logo';
 import { ThemeToggle } from '@/components/ui/theme-toggle';
 import { useOnboardingProgress } from '@/hooks/use-onboarding-progress';
+import { confirmUnsavedNavigation } from '@/hooks/use-unsaved-changes';
 import { apiClient } from '@/lib/api';
 import { type Locale, localeNames } from '@/lib/i18n/config';
 import { Link, usePathname } from '@/lib/i18n/navigation';
@@ -300,7 +301,7 @@ export function HeaderActions() {
   const userInitial = userEmail[0]?.toUpperCase() ?? 'U';
 
   const switchLocale = (newLocale: Locale) => {
-    if (newLocale === locale) return;
+    if (newLocale === locale || !confirmUnsavedNavigation()) return;
     const currentPath = typeof window !== 'undefined' ? window.location.pathname : pathname;
     const businessPath = currentPath.replace(/^\/(?:en|zh)(?=\/|$)/, '') || '/';
     const search = typeof window !== 'undefined' ? window.location.search : '';
