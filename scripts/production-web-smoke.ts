@@ -32,6 +32,10 @@ import {
   isResponse,
   observeChat,
   createSmokeReport,
+  createEssay,
+  essayEditor,
+  captureEssayFailure,
+  observeReact185,
 } from './production-web-smoke-support';
 
 async function main() {
@@ -62,6 +66,7 @@ async function main() {
   const evidenceDir = join(process.cwd(), 'e2e-report', 'production-web-smoke');
   const report = createSmokeReport();
   let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
+  let evidencePage: Page | undefined;
   let registrationAttempted = false;
   let userId: string | undefined;
   let token: string | undefined;
@@ -174,6 +179,8 @@ async function main() {
       return route.abort();
     });
     const page = await context.newPage();
+    evidencePage = page;
+    observeReact185(page, report);
     page.setDefaultTimeout(15_000);
     const goto = async (path: string) => {
       await page.goto(`${webBase}/en${path}`, { waitUntil: 'domcontentloaded' });
@@ -200,26 +207,9 @@ async function main() {
       report.lastHttpStatus = response.status();
       check(response.ok());
     };
-    const editor = () =>
-      page.getByPlaceholder('Start writing...', { exact: true }).filter({ visible: true });
+    const editor = () => essayEditor(page);
     const selectEssay = (title: string) =>
       page.getByRole('button', { name: new RegExp(title) }).click();
-    const createEssay = async (title: string, text: string) => {
-      await page.locator('[data-tour="essay-new"]').click();
-      const form = page.getByRole('dialog', { name: 'Create Essay' });
-      await form.getByPlaceholder('Enter essay title').fill(title);
-      await form.getByPlaceholder('Start writing...').fill(text);
-      const [response] = await Promise.all([
-        page.waitForResponse(isResponse(profileRoutes.essays(), 'POST')),
-        form.getByRole('button', { name: 'Save', exact: true }).click(),
-      ]);
-      report.lastHttpStatus = response.status();
-      const created = record(await payload(response));
-      check(created.title === title && created.content === text);
-      await wait(form).toBeHidden();
-      await wait(editor()).toHaveValue(text);
-      return id(created.id);
-    };
 
     stage = 'register';
     registrationAttempted = true;
@@ -237,8 +227,9 @@ async function main() {
     report.stages.push(stage);
 
     stage = 'essay_autosave';
-    const firstEssayId = await createEssay(titles[0], firstDraft);
+    const firstEssayId = await createEssay(page, report, titles[0], firstDraft);
     for (const text of nextDrafts) {
+      report.failedSubstep = `essay_autosave_${report.saveRequests + 1}`;
       const [response] = await Promise.all([
         page.waitForResponse(isResponse(profileRoutes.essay(firstEssayId), 'PUT')),
         editor().fill(text),
@@ -247,22 +238,29 @@ async function main() {
       check(record(await payload(response)).content === text);
       report.saveRequests++;
     }
+    report.failedSubstep = 'essay_refresh_readback';
     await page.reload({ waitUntil: 'domcontentloaded' });
     await selectEssay(titles[0]);
     await wait(editor()).toHaveValue(nextDrafts[1]);
+    report.failedSubstep = 'essay_relogin_readback';
     await logout();
     await login();
     await selectEssay(titles[0]);
     await wait(editor()).toHaveValue(nextDrafts[1]);
+    check(!report.react185);
+    report.failedSubstep = null;
     report.stages.push(stage);
 
     stage = 'second_essay';
-    const secondEssayId = await createEssay(titles[1], secondDraft);
+    const secondEssayId = await createEssay(page, report, titles[1], secondDraft);
+    report.failedSubstep = 'first_essay_after_second';
     check(secondEssayId !== firstEssayId);
     await selectEssay(titles[0]);
     await wait(editor()).toHaveValue(nextDrafts[1]);
     await mkdir(evidenceDir, { recursive: true });
     await screenshot(editor(), 'essay-editor.png');
+    check(!report.react185);
+    report.failedSubstep = null;
     report.stages.push(stage);
 
     stage = 'schools';
@@ -383,6 +381,9 @@ async function main() {
     report.stages.push(stage);
   } catch {
     report.failedStage = browserTimedOut ? 'browser_timeout' : stage;
+    if (stage.startsWith('essay_') || stage === 'second_essay') {
+      await captureEssayFailure(evidencePage, evidenceDir, report).catch(() => {});
+    }
   } finally {
     clearTimeout(browserDeadline);
     try {
@@ -482,6 +483,7 @@ async function main() {
       }
     }
     token = undefined;
+    report.failedStage ??= report.react185 ? 'react_185' : null;
     report.pass = report.failedStage === null && report.cleanup.accountSoftDeleted;
     console.log(JSON.stringify(report));
     if (!report.pass) process.exitCode = 1;
