@@ -35,6 +35,7 @@ export class OpenAIProvider implements ILLMProvider {
   private readonly baseUrl: string;
   private readonly requestTimeoutMs: number;
   private readonly streamOnly: boolean;
+  private readonly responses: boolean;
   private readonly reasoningEffort?: 'none';
   private readonly applicationOutputLimit: boolean;
 
@@ -45,6 +46,7 @@ export class OpenAIProvider implements ILLMProvider {
     this.apiKey = chat.apiKey;
     this.baseUrl = chat.baseUrl;
     this.streamOnly = chat.streamOnly;
+    this.responses = chat.responses === true;
     this.reasoningEffort = chat.reasoningEffort;
     this.applicationOutputLimit = chat.applicationOutputLimit === true;
     this.requestTimeoutMs = this.configService.get<number>(
@@ -91,6 +93,7 @@ export class OpenAIProvider implements ILLMProvider {
         ),
         body: this.buildRequestBody(request, true),
         request,
+        responses: this.responses,
         outputByteLimit: this.applicationOutputLimit
           ? this.outputByteLimit(request)
           : undefined,
@@ -318,7 +321,9 @@ export class OpenAIProvider implements ILLMProvider {
     }
 
     for (const msg of request.messages) {
-      if (msg.role === 'user') {
+      if (this.responses && msg.role === 'system') {
+        result.push({ role: 'system', content: msg.content });
+      } else if (msg.role === 'user') {
         result.push({ role: 'user', content: msg.content });
       } else if (msg.role === 'assistant') {
         if (msg.toolCalls?.length) {

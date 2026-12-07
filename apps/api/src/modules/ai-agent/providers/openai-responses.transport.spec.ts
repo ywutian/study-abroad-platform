@@ -48,7 +48,7 @@ function textDelta(delta: string) {
   };
 }
 
-function sse(...events: Array<{ type: string }>) {
+function sse(...events: Array<{ type: string } & Record<string, unknown>>) {
   return new Response(
     events
       .map((event, sequence_number) =>
