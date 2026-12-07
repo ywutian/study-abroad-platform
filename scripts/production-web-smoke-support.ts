@@ -103,6 +103,36 @@ export async function submitFixtureLogin(
   return response;
 }
 
+export async function submitFixtureLogout(
+  page: Page,
+  report: ReturnType<typeof createSmokeReport>,
+  waitForLogout: () => Promise<BrowserResponse>
+) {
+  report.failedSubstep = 'logout_open_user_menu';
+  await page.getByRole('button', { name: 'User menu', exact: true }).click();
+  report.failedSubstep = 'logout_click_menu_item';
+  const [response] = await Promise.all([
+    waitForLogout(),
+    page.getByRole('menuitem', { name: 'Logout', exact: true }).click().then(() => {
+      report.failedSubstep = 'logout_wait_response';
+    }),
+  ]);
+  report.lastHttpStatus = report.logoutHttpStatus = response.status();
+  report.failedSubstep = 'logout_validate_response';
+  check(response.ok());
+}
+
+export async function verifyProtectedLogout(
+  page: Page,
+  report: ReturnType<typeof createSmokeReport>,
+  openProtectedEssays: () => Promise<void>
+) {
+  report.failedSubstep = 'logout_open_protected_essays';
+  await openProtectedEssays();
+  report.failedSubstep = 'logout_verify_login_redirect';
+  await wait(page).toHaveURL(/\/en\/login(?:\?|$)/);
+}
+
 function createEssayForm(page: Page) {
   return page.getByRole('dialog').filter({
     has: page.getByRole('heading', { name: 'Create Essay', exact: true }),
@@ -208,6 +238,25 @@ export async function captureStageFailure(
       path: join(evidenceDir, filename),
       animations: 'disabled',
       mask: [form.locator('input, textarea')],
+      timeout: 5000,
+    });
+    report.screenshots.push(filename);
+  } else if (report.failedSubstep?.startsWith('logout_')) {
+    report.logoutFailureReason = classifyBrowserFailure(error);
+    if (!page) return;
+    const url = new URL(page.url());
+    if (
+      url.origin !== webOrigin ||
+      !['/en/essays', '/en/login', '/en/schools/compare'].includes(url.pathname)
+    ) return;
+    const target = page.locator('main').first();
+    if (!(await target.isVisible())) return;
+    await mkdir(evidenceDir, { recursive: true });
+    const filename = 'logout-failure.png';
+    await target.screenshot({
+      path: join(evidenceDir, filename),
+      animations: 'disabled',
+      mask: [page.locator('header, input, textarea, [role="menu"], [data-sonner-toaster]')],
       timeout: 5000,
     });
     report.screenshots.push(filename);
@@ -388,7 +437,7 @@ function classifyBrowserFailure(error: unknown) {
   return reasons.find(([pattern]) => pattern.test(message))?.[1] ?? 'unexpected_error';
 }
 
-export function createSmokeReport(runMode: 'full' | 'chat_and_core' = 'full') {
+export function createSmokeReport(runMode: 'full' | 'chat_and_core' | 'logout_only' = 'full') {
   return {
     schemaVersion: 1,
     runMode,
@@ -398,9 +447,11 @@ export function createSmokeReport(runMode: 'full' | 'chat_and_core' = 'full') {
     failedSubstep: null as string | null,
     chatFailureReason: null as string | null,
     loginFailureReason: null as string | null,
+    logoutFailureReason: null as string | null,
     react185: false,
     registrationHttpStatus: null as number | null,
     loginHttpStatus: null as number | null,
+    logoutHttpStatus: null as number | null,
     lastHttpStatus: null as number | null,
     aiRequests: 0,
     saveRequests: 0,

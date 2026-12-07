@@ -30,6 +30,8 @@ import {
   apiPath,
   isResponse,
   submitFixtureLogin,
+  submitFixtureLogout,
+  verifyProtectedLogout,
   verifyOrdinaryChat,
   createSmokeReport,
   createScreenshotWriter,
@@ -44,8 +46,9 @@ async function main() {
   const apiBase = process.env.LUMNI_SMOKE_API_BASE ?? apiBases[0];
   const commandLine = process.argv.slice(2).join(' ');
   const chatAndCore = commandLine === '--production --chat-and-core';
+  const logoutOnly = commandLine === '--production --logout-only';
   if (
-    (commandLine !== '--production' && !chatAndCore) ||
+    (commandLine !== '--production' && !chatAndCore && !logoutOnly) ||
     webBase !== webOrigin ||
     !apiBases.some((candidate) => candidate === apiBase)
   ) {
@@ -67,9 +70,9 @@ async function main() {
   const secondDraft = 'I kept a notebook of the birds I noticed on walks near our neighborhood.';
   const credentials = { email, password };
   const evidenceDir = join(process.cwd(), 'e2e-report', 'production-web-smoke');
-  const report = createSmokeReport(chatAndCore ? 'chat_and_core' : 'full');
-  const expectedAiRequests = chatAndCore ? 1 : 3;
-  const maxAiRequests = chatAndCore ? 1 : 4;
+  const report = createSmokeReport(logoutOnly ? 'logout_only' : chatAndCore ? 'chat_and_core' : 'full');
+  const expectedAiRequests = logoutOnly ? 0 : chatAndCore ? 1 : 3;
+  const maxAiRequests = logoutOnly ? 0 : chatAndCore ? 1 : 4;
   const screenshot = createScreenshotWriter(evidenceDir, report);
   let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
   let evidencePage: Page | undefined;
@@ -206,14 +209,18 @@ async function main() {
       await wait(page).toHaveURL(`${webBase}/en/essays`);
       report.failedSubstep = null;
     };
-    const logout = async () => {
-      await page.getByRole('button', { name: 'User menu', exact: true }).click();
-      const [response] = await Promise.all([
-        page.waitForResponse(isResponse(authRoutes.logout(), 'POST')),
-        page.getByRole('menuitem', { name: 'Logout', exact: true }).click(),
-      ]);
-      report.lastHttpStatus = response.status();
-      check(response.ok());
+    const logout = () =>
+      submitFixtureLogout(page, report, () =>
+        page.waitForResponse(isResponse(authRoutes.logout(), 'POST'))
+      );
+    const finishLogout = async () => {
+      stage = 'logout';
+      await logout();
+      await verifyProtectedLogout(page, report, () => goto('/essays'));
+      check(report.aiRequests === expectedAiRequests && !browserGuardRejected && !report.react185);
+      report.cleanup.standardLogout = true;
+      report.failedSubstep = null;
+      report.stages.push(stage);
     };
     const editor = () => essayEditor(page);
     const selectEssay = (title: string) =>
@@ -233,6 +240,7 @@ async function main() {
     stage = 'login';
     await login();
     report.stages.push(stage);
+    if (logoutOnly) return await finishLogout();
 
     if (chatAndCore) await runChatStage();
     stage = 'essay_autosave';
@@ -365,13 +373,7 @@ async function main() {
     check((await list(schoolListRoutes.list())).some((item) => item.schoolId === savedSchoolId));
     report.stages.push(stage);
 
-    stage = 'logout';
-    await logout();
-    await goto('/essays');
-    await wait(page).toHaveURL(/\/en\/login(?:\?|$)/);
-    check(report.aiRequests === expectedAiRequests && !browserGuardRejected && !report.react185);
-    report.cleanup.standardLogout = true;
-    report.stages.push(stage);
+    await finishLogout();
   } catch (error) {
     report.failedStage = browserTimedOut ? 'browser_timeout' : stage;
     await captureStageFailure(evidencePage, evidenceDir, report, stage, error).catch(() => {});
