@@ -2,10 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium, expect, type Page, type Response as BrowserResponse } from '@playwright/test';
-import {
-  parseAcceptanceSse,
-  unwrapAcceptancePayload,
-} from '../apps/api/scripts/ai-agent-harness-acceptance-support';
+import { unwrapAcceptancePayload } from '../apps/api/scripts/ai-agent-harness-acceptance-support';
 import {
   authRoutes,
   essayAiRoutes,
@@ -60,6 +57,75 @@ function isResponse(path: string, method: string) {
     apiPath(response.url()) === path && response.request().method() === method;
 }
 
+function observeChat(page: Page) {
+  return page.evaluateHandle(({ path, origins }) => {
+    const observed = { finished: false, done: false, forbidden: false, answer: '' };
+    const maxBytes = 16 * 1024;
+    const forbiddenTypes = ['error', 'approval_required', 'run_paused', 'tool_start'];
+    const originalFetch = window.fetch.bind(window);
+
+    const watcher = {
+      async observe(response: Response) {
+        const reader = response.body?.getReader();
+        const decoder = new TextDecoder();
+        let bytes = 0;
+        let buffer = '';
+        try {
+          while (reader && bytes < maxBytes) {
+            const packet = await reader.read();
+            if (packet.done) break;
+            const kept = packet.value.subarray(0, maxBytes - bytes);
+            bytes += kept.byteLength;
+            buffer += decoder.decode(kept, { stream: true });
+            for (let newline = buffer.indexOf('\n'); newline >= 0; newline = buffer.indexOf('\n')) {
+              const line = buffer.slice(0, newline);
+              buffer = buffer.slice(newline + 1);
+              if (!line.startsWith('data:')) continue;
+              const data = line.slice('data:'.length).trim();
+              if (data === '[DONE]') return;
+              const event = JSON.parse(data) as { type?: string; content?: unknown };
+              if (event.type === 'done') {
+                observed.done = true;
+                return;
+              }
+              if (event.type && forbiddenTypes.includes(event.type)) {
+                observed.forbidden = true;
+                return;
+              }
+              if (event.type === 'content' && typeof event.content === 'string') {
+                observed.answer += event.content.slice(0, 512 - observed.answer.length);
+              }
+            }
+          }
+        } finally {
+          observed.finished = true;
+          // The application cancels its own reader on done. Release the clone too.
+          void reader?.cancel().catch(() => {});
+        }
+      },
+    };
+
+    window.fetch = async (...args) => {
+      const response = await originalFetch(...args);
+      const [input, init] = args;
+      const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
+      const url = response.url && new URL(response.url);
+      if (method === 'POST' && url && origins.includes(url.origin) && url.pathname === path) {
+        window.fetch = originalFetch;
+        try {
+          void watcher.observe(response.clone()).catch(() => {
+            observed.finished = true;
+          });
+        } catch {
+          observed.finished = true;
+        }
+      }
+      return response;
+    };
+    return observed;
+  }, { path: `/api/v1${chatPath}`, origins: [webOrigin, ...apiOrigins] });
+}
+
 async function main() {
   const webBase = process.env.LUMNI_SMOKE_WEB_BASE ?? webOrigin;
   const apiBase = process.env.LUMNI_SMOKE_API_BASE ?? apiBases[0];
@@ -77,7 +143,7 @@ async function main() {
   const email = `web-smoke-${nonce}@example.invalid`;
   const password = `Smoke9!${randomBytes(24).toString('hex')}`;
   const titles = [`Calendar draft ${nonce}`, `Campus draft ${nonce}`];
-  const firstDraft = 'I helped our school library organize a weekend book exchange.';
+  const firstDraft = 'I helped our school library, where we was organizing a weekend book exchange.';
   const nextDrafts = [
     `${firstDraft} I sorted the donations by reading level.`,
     `${firstDraft} I sorted the donations by reading level and invited two classmates to help.`,
@@ -374,15 +440,16 @@ async function main() {
     await page.getByPlaceholder('Type your question...', { exact: true }).fill(
       'In one short sentence, explain how an application calendar helps a student. Do not use tools or change any data.'
     );
-    const stream = await runAi(page, chatPath, () => page.getByRole('button', { name: 'Send message', exact: true }).click());
+    const observation = await observeChat(page);
+    const stream = await runAi(page, chatPath, () =>
+      page.getByRole('button', { name: 'Send message', exact: true }).click()
+    );
     check((stream.headers()['content-type'] ?? '').includes('text/event-stream'));
-    const events = parseAcceptanceSse(await stream.text());
-    check(events.some((event) => event.type === 'done'));
-    check(!events.some((event) => ['error', 'approval_required', 'run_paused', 'tool_start'].includes(String(event.type))));
-    const answer = events.filter((event) => event.type === 'content' && typeof event.content === 'string')
-      .map((event) => event.content).join('').trim();
-    check(answer.length >= 12);
-    await wait(page.locator('.prose:visible').last()).toContainText(answer.slice(0, 24));
+    await page.waitForFunction((result) => result.finished, observation, { timeout: 120_000 });
+    const { done, forbidden, answer } = await observation.jsonValue();
+    await observation.dispose();
+    check(done && !forbidden && answer.trim().length >= 12);
+    await wait(page.locator('.prose:visible').last()).toContainText(answer.trim().slice(0, 24));
     await wait(page.getByRole('button', { name: 'Stop generating' })).toBeHidden();
     check(report.aiRequests === 3 && !browserGuardRejected);
     report.stages.push(stage);
