@@ -138,6 +138,7 @@ async function main() {
   }
 
   async function screenshot(target: ReturnType<Page['locator']>, filename: string) {
+    await mkdir(evidenceDir, { recursive: true });
     await target.screenshot({ path: join(evidenceDir, filename), animations: 'disabled' });
     report.screenshots.push(filename);
   }
@@ -239,80 +240,9 @@ async function main() {
       check(record(await payload(response)).content === text);
       report.saveRequests++;
     }
-    report.failedSubstep = 'essay_refresh_readback';
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    await selectEssay(titles[0]);
-    await wait(editor()).toHaveValue(nextDrafts[1]);
-    report.failedSubstep = 'essay_relogin_readback';
-    await logout();
-    await login();
-    await selectEssay(titles[0]);
-    await wait(editor()).toHaveValue(nextDrafts[1]);
     check(!report.react185);
     report.failedSubstep = null;
     report.stages.push(stage);
-
-    stage = 'second_essay';
-    const secondEssayId = await createEssay(page, report, titles[1], secondDraft);
-    report.failedSubstep = 'first_essay_after_second';
-    check(secondEssayId !== firstEssayId);
-    await selectEssay(titles[0]);
-    await wait(editor()).toHaveValue(nextDrafts[1]);
-    await mkdir(evidenceDir, { recursive: true });
-    await screenshot(editor(), 'essay-editor.png');
-    check(!report.react185);
-    report.failedSubstep = null;
-    report.stages.push(stage);
-
-    stage = 'schools';
-    const schoolIds: string[] = [];
-    for (const school of schools) {
-      await goto('/schools');
-      await page
-        .getByPlaceholder('Search school names...', { exact: true })
-        .filter({ visible: true })
-        .fill(school.name);
-      await page
-        .getByRole('link', { name: school.name, exact: true })
-        .filter({ visible: true })
-        .first()
-        .click();
-      await wait(page).toHaveURL(/\/en\/schools\/[a-zA-Z0-9_-]+$/);
-      const schoolId = id(new URL(page.url()).pathname.split('/').at(-1));
-      schoolIds.push(schoolId);
-      await wait(
-        page.getByRole('heading', { name: school.name, exact: true }).first()
-      ).toBeVisible();
-      await wait(page.getByText(school.deadline, { exact: true }).first()).toBeVisible();
-      if (!savedSchoolId) {
-        savedSchoolId = schoolId;
-        await page.getByRole('button', { name: 'Bookmark', exact: true }).click();
-        const [response] = await Promise.all([
-          page.waitForResponse(isResponse(schoolListRoutes.list(), 'POST')),
-          page.getByRole('menuitem', { name: 'Regular Decision (RD)', exact: true }).click(),
-        ]);
-        report.lastHttpStatus = response.status();
-        check(record(await payload(response)).schoolId === schoolId);
-        await wait(page.getByRole('button', { name: 'Bookmarked', exact: true })).toBeVisible();
-      }
-    }
-    check(new Set(schoolIds).size === schools.length);
-    await goto(`/schools/compare?${new URLSearchParams({ ids: schoolIds.join(',') })}`);
-    const comparison = page.getByRole('table');
-    for (const school of schools) {
-      await wait(
-        comparison.getByRole('columnheader', { name: new RegExp(school.name) })
-      ).toBeVisible();
-    }
-    await wait(comparison.getByRole('row', { name: /Retention Rate/ })).toBeVisible();
-    await wait(comparison.getByRole('row', { name: /QS Ranking/ })).toBeVisible();
-    await screenshot(comparison, 'school-comparison.png');
-    check((await list(schoolListRoutes.list())).some((item) => item.schoolId === savedSchoolId));
-    report.stages.push(stage);
-
-    await goto('/essays');
-    await selectEssay(titles[0]);
-    await wait(editor()).toHaveValue(nextDrafts[1]);
 
     stage = 'essay_review';
     const review = record(
@@ -375,10 +305,82 @@ async function main() {
     check(report.aiRequests === 3 && !browserGuardRejected);
     report.stages.push(stage);
 
+    stage = 'essay_persistence';
+    await goto('/essays');
+    report.failedSubstep = 'essay_refresh_readback';
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await selectEssay(titles[0]);
+    await wait(editor()).toHaveValue(nextDrafts[1]);
+    report.failedSubstep = 'essay_relogin_readback';
+    await logout();
+    await login();
+    await selectEssay(titles[0]);
+    await wait(editor()).toHaveValue(nextDrafts[1]);
+    check(!report.react185);
+    report.failedSubstep = null;
+    report.stages.push(stage);
+
+    stage = 'second_essay';
+    const secondEssayId = await createEssay(page, report, titles[1], secondDraft);
+    report.failedSubstep = 'first_essay_after_second';
+    check(secondEssayId !== firstEssayId);
+    await selectEssay(titles[0]);
+    await wait(editor()).toHaveValue(nextDrafts[1]);
+    await screenshot(editor(), 'essay-editor.png');
+    report.failedSubstep = null;
+    report.stages.push(stage);
+
+    stage = 'schools';
+    const schoolIds: string[] = [];
+    for (const school of schools) {
+      await goto('/schools');
+      await page
+        .getByPlaceholder('Search school names...', { exact: true })
+        .filter({ visible: true })
+        .fill(school.name);
+      await page
+        .getByRole('link', { name: school.name, exact: true })
+        .filter({ visible: true })
+        .first()
+        .click();
+      await wait(page).toHaveURL(/\/en\/schools\/[a-zA-Z0-9_-]+$/);
+      const schoolId = id(new URL(page.url()).pathname.split('/').at(-1));
+      schoolIds.push(schoolId);
+      await wait(
+        page.getByRole('heading', { name: school.name, exact: true }).first()
+      ).toBeVisible();
+      await wait(page.getByText(school.deadline, { exact: true }).first()).toBeVisible();
+      if (!savedSchoolId) {
+        savedSchoolId = schoolId;
+        await page.getByRole('button', { name: 'Bookmark', exact: true }).click();
+        const [response] = await Promise.all([
+          page.waitForResponse(isResponse(schoolListRoutes.list(), 'POST')),
+          page.getByRole('menuitem', { name: 'Regular Decision (RD)', exact: true }).click(),
+        ]);
+        report.lastHttpStatus = response.status();
+        check(record(await payload(response)).schoolId === schoolId);
+        await wait(page.getByRole('button', { name: 'Bookmarked', exact: true })).toBeVisible();
+      }
+    }
+    check(new Set(schoolIds).size === schools.length);
+    await goto(`/schools/compare?${new URLSearchParams({ ids: schoolIds.join(',') })}`);
+    const comparison = page.getByRole('table');
+    for (const school of schools) {
+      await wait(
+        comparison.getByRole('columnheader', { name: new RegExp(school.name) })
+      ).toBeVisible();
+    }
+    await wait(comparison.getByRole('row', { name: /Retention Rate/ })).toBeVisible();
+    await wait(comparison.getByRole('row', { name: /QS Ranking/ })).toBeVisible();
+    await screenshot(comparison, 'school-comparison.png');
+    check((await list(schoolListRoutes.list())).some((item) => item.schoolId === savedSchoolId));
+    report.stages.push(stage);
+
     stage = 'logout';
     await logout();
     await goto('/essays');
     await wait(page).toHaveURL(/\/en\/login(?:\?|$)/);
+    check(!browserGuardRejected);
     report.cleanup.standardLogout = true;
     report.stages.push(stage);
   } catch {
