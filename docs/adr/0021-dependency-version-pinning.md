@@ -47,7 +47,7 @@ This ADR records the decision and its invariants so it stops recurring. See also
 2. **`zod` is deliberately split, and that split is locked:**
    - The app and all runtime/test code use **zod 3** (`"zod": "3.25.76"` override).
    - **zod 4** is allowed **only** as knip's isolated dev-tool dependency
-     (`"knip>zod": "^4.1.11"`). knip never touches app runtime, so the two majors
+     (`"knip>zod": "4.6.6"`). knip never touches app runtime, so the two majors
      never meet in a shipped artifact.
    - This is a settled trade-off. **Do not** add a third zod major, and **do not**
      migrate the app to zod 4, without superseding this ADR. ("Disagree and

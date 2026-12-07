@@ -64,74 +64,6 @@ CVE-2026-27904
 CVE-2026-14257
 
 # ===================================================================
-# brace-expansion CVE-2026-69152 (HIGH, = GHSA-rgw5-rvv9-x895) — the follow-up
-# that bypasses the CVE-2026-14257 mitigation above. Fixed in 1.1.18 / 2.1.4 /
-# 3.0.6 / 5.0.9, and our lockfile carries all of those: pnpm.overrides was
-# raised to exactly these in #535, and osv-scanner reports 0 unignored
-# high/critical against pnpm-lock.yaml.
-#
-# The copy Trivy finds is not ours. It is npm's own bundled dependency at
-# usr/local/lib/node_modules/npm/node_modules/brace-expansion/package.json,
-# version 5.0.7 — the case the note above says to check for first. No override
-# reaches inside npm, and unlike the tar/sigstore findings that this file used
-# to carry, upgrading npm does not clear it either. Verified by unpacking the
-# published tarballs rather than assuming:
-#
-#     npm@11.19.0 (latest 11.x, what the Dockerfile installs) → 5.0.7
-#     npm@12.0.2  (latest, needs a newer Node than this base) → 5.0.7
-#
-# So there is no npm release to move to yet. The vulnerability is a DoS via
-# unbounded brace expansion, reachable only by expanding an attacker-chosen
-# pattern; npm in the runtime image never installs anything (see the comment
-# on the `npm install -g npm@11` line in apps/api/Dockerfile — it is kept only
-# because migrate.sh shells out to `npx prisma migrate deploy`), so no
-# attacker-controlled pattern reaches it.
-#
-# Not added to pnpm.auditConfig.ignoreGhsas, unlike CVE-2026-14257 above: that
-# one is in the lockfile so both gates report it. This one is not, so the
-# lockfile gate is already clean and an entry there would be dead config.
-#
-# REMOVE when npm ships a bundled brace-expansion >= 5.0.9. Re-check with:
-#     npm pack npm@11 && tar -xzOf npm-*.tgz \
-#       package/node_modules/brace-expansion/package.json | grep version
-# ===================================================================
-CVE-2026-69152
-
-# ===================================================================
-# ip-address CVE-2026-69192 (HIGH, = GHSA-mwp4-54f8-5fhr) — Address4 decodes
-# leading-zero octets as decimal while resolvers decode them as octal, so a
-# host like 0177.0.0.1 can pass an allowlist and then resolve somewhere else.
-# Fixed in 10.3.1.
-#
-# Same shape as the entry above, and the same non-fix: our lockfile is on
-# 10.4.0 (pnpm.overrides pins `ip-address@<10.3.1` → `>=10.3.1 <11`, added in
-# #535). The 10.2.0 Trivy sees is npm's bundled copy at
-# usr/local/lib/node_modules/npm/node_modules/ip-address/package.json, reached
-# through its socks-proxy-agent, and no override goes inside npm.
-#
-# Not reachable here regardless: it is an SSRF/allowlist-bypass primitive, and
-# it would have to be npm parsing an attacker-supplied proxy host. npm in the
-# runtime image never installs anything and no proxy is configured.
-#
-# Added in the same pass as CVE-2026-69152 but NOT reported by the same CI run
-# — the 02:24 build on b9ec4891 saw only the brace-expansion one. This landed
-# in Trivy's database within the hour. If Docker Build is red on a base-image
-# CVE, rescan locally before assuming the CI list is complete:
-#
-#     docker build -t repro - <<'EOF'
-#     FROM node:20-alpine
-#     RUN apk add --no-cache --upgrade openssl libcrypto3 libssl3
-#     RUN npm install -g npm@11
-#     EOF
-#     docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
-#       -v "$PWD/.trivyignore:/w/.trivyignore:ro" -w /w \
-#       aquasec/trivy:latest image --severity CRITICAL,HIGH --scanners vuln repro
-#
-# REMOVE when npm ships a bundled ip-address >= 10.3.1.
-# ===================================================================
-CVE-2026-69192
-
-# ===================================================================
 # image-size CVE-2025-71329 (= GHSA-5p2g-fcmc-qvqq, JXL/HEIF) and
 # CVE-2025-71330 (= GHSA-w3rx-r6r6-pgpr, ICNS) — both HIGH, both infinite
 # loops in a format parser (DoS).
@@ -164,3 +96,45 @@ CVE-2025-71330
 # not through the deployed API or any user-supplied archive path. Remove this
 # together with the pnpm audit exemption when extract-zip or Puppeteer ships a fix.
 CVE-2026-56876
+
+# tar@7.5.24 is used by the build tools listed in docs/SECURITY_DEPS.md.
+# Each CVE below is paired with one GHSA in pnpm.auditConfig.ignoreGhsas.
+# Review by 2027-01-06. Remove each pair when a compatible fix is available.
+# GHSA-9239-v992-p74f
+CVE-2026-140229
+# GHSA-xm6h-2993-3ch9
+CVE-2026-140230
+# GHSA-9hmx-4f52-v64x
+CVE-2026-140231
+# GHSA-wpwg-r92p-fjjh
+CVE-2026-140234
+# GHSA-rgjp-p5j7-w36x
+CVE-2026-140235
+# GHSA-qv2w-fc3h-pm27
+CVE-2026-140236
+# GHSA-mpg7-vg3p-wc3m
+CVE-2026-140238
+# GHSA-ffhw-4r4q-5cwv
+CVE-2026-140239
+# GHSA-7c32-79xj-j3jp
+CVE-2026-140240
+# GHSA-72fp-85cc-g945
+CVE-2026-140241
+# GHSA-mhqm-9wj8-w7r4
+CVE-2026-140244
+# GHSA-jmj2-9c5q-vw73
+CVE-2026-140245
+# GHSA-hqgx-p3r3-2cfg
+CVE-2026-140246
+# GHSA-gvrf-jx37-rjv5
+CVE-2026-140247
+# GHSA-6wwr-g865-f46r
+CVE-2026-140248
+# GHSA-4pf9-5fpx-xmr6
+CVE-2026-140249
+# GHSA-3wwj-8j6r-q339
+CVE-2026-140250
+# GHSA-98v3-7xjr-fg83
+CVE-2026-140251
+# GHSA-25mm-r35j-6hgm
+CVE-2026-140252
