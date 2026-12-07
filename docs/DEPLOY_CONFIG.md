@@ -32,8 +32,7 @@ key has access to the existing service pools, with no individual upstream accoun
 binding. The relay retains account scheduling, availability and quota controls;
 upstream tokens never enter the application. Its value lives only in Secret
 Manager. Chat reasoning is explicitly `none` for bounded interactive requests.
-Run `scripts/ci/check-relay-provider.mjs` with a private key file on an authorised
-execution node to check structured SSE and tool calls without logging content.
+Use the existing live contract probe below on an authorised execution node.
 The application runtime, CI and container use Node 24 with pnpm 10.22.0.
 
 ## Guardrail
@@ -251,18 +250,26 @@ The approved production chat configuration uses `OPENAI_CHAT_API_KEY`,
 `OPENAI_CHAT_BASE_URL`, and `OPENAI_CHAT_MODEL` together. Partial or unsafe URL
 configuration fails startup; it never falls back to an embedding key for a chat
 endpoint. Omitting all dedicated settings preserves the old path.
-`OPENAI_CHAT_TRANSPORT=sse` retains the strict SSE parser for ordinary and
-streaming requests to the previous `deepseek-v4-pro` model at
-`https://xh.v1api.cc/v1`, including response model and usage validation. `OPENAI_CHAT_REASONING_EFFORT` is absent so no
-GPT-specific reasoning option is sent. DeepSeek requests use `max_tokens`. Native Claude and task routing remain off.
+`OPENAI_CHAT_TRANSPORT=sse` uses the strict SSE parser for ordinary and streaming
+calls to `gpt-5.4` at `https://claude-relay.liziqiao.com/openai/v1`, including exact
+response model and usage validation. The secret is `lumni-relay-api-key:1`.
+`OPENAI_CHAT_REASONING_EFFORT=none` avoids hidden reasoning consuming an interactive
+request's budget. Native Claude and task routing remain off.
 
-Production chat references the existing Secret Manager `openai-api-key:2`
-(current latest at restoration); embedding retains `openai-api-key:latest`.
-No secret value is copied or overwritten. The original active revision 00992-zin uses
-`https://xh.v1api.cc/v1` for Embedding. This release preserves that address,
-`text-embedding-3-small`, and its existing key; preserving them is not a claim
-that the embedding provider is healthy. Moderation continues using its old key
-and endpoint. Staging/preview retain their existing configuration.
+The owner authorised subscription account routing with
+`OPENAI_CHAT_TOKEN_LIMIT_MODE=application`. This opt-in requires SSE and omits
+upstream token-cap parameters that subscription accounts cannot enforce. The
+application aborts when received text plus tool identifiers/arguments exceed
+`min(128 KiB, requested maxTokens * 8)` UTF-8 bytes. No oversized tool is emitted
+for execution. Existing deadlines, wire-size limits, run budgets and the relay
+key's concurrency limit of 5 remain. This limits application output, not the
+upstream's actual generation or billed token usage. The default `upstream` mode
+keeps hard token parameters for compatible providers.
+
+Embedding retains its independent official endpoint and
+`openai-platform-api-key:2`; subscription OAuth tokens cannot serve embeddings.
+Use the same probe with `--live --embedding-only` to check that independent
+contract. Staging and preview retain their existing configuration.
 
 The synthetic live contract entry point is
 `node --import tsx apps/api/scripts/ai-chat-contract-probe.ts --live` with dedicated

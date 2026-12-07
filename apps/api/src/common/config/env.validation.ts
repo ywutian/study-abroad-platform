@@ -128,6 +128,7 @@ const envSchema = z.object({
   OPENAI_CHAT_MODEL: z.string().optional(),
   OPENAI_CHAT_TRANSPORT: z.enum(['json', 'sse']).optional(),
   OPENAI_CHAT_REASONING_EFFORT: z.enum(['none']).optional(),
+  OPENAI_CHAT_TOKEN_LIMIT_MODE: z.enum(['upstream', 'application']).optional(),
   OPENAI_MODEL: z.string().default('gpt-5.4-mini'),
   OPENAI_BASE_URL: z.string().url().default('https://api.openai.com/v1'),
   LLM_PROVIDER: z.enum(['openai', 'anthropic']).default('openai'),

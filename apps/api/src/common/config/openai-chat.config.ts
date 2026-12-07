@@ -6,6 +6,7 @@ export function resolveOpenAIChatConfig(
   baseUrl: string;
   streamOnly: boolean;
   reasoningEffort?: 'none';
+  applicationOutputLimit?: boolean;
 } {
   const keys = [
     'OPENAI_CHAT_API_KEY',
@@ -13,6 +14,7 @@ export function resolveOpenAIChatConfig(
     'OPENAI_CHAT_MODEL',
     'OPENAI_CHAT_TRANSPORT',
     'OPENAI_CHAT_REASONING_EFFORT',
+    'OPENAI_CHAT_TOKEN_LIMIT_MODE',
   ];
   if (!keys.some((key) => get(key) !== undefined)) {
     return {
@@ -25,6 +27,7 @@ export function resolveOpenAIChatConfig(
   const [apiKey, baseUrl, model] = keys.map((key) => get(key)?.trim());
   const transport = get('OPENAI_CHAT_TRANSPORT') ?? 'json';
   const reasoningEffort = get('OPENAI_CHAT_REASONING_EFFORT');
+  const limitMode = get('OPENAI_CHAT_TOKEN_LIMIT_MODE') ?? 'upstream';
   const invalid = () =>
     new Error('OPENAI_CHAT configuration is incomplete or invalid');
   if (
@@ -47,6 +50,8 @@ export function resolveOpenAIChatConfig(
     url.search ||
     url.hash ||
     !['json', 'sse'].includes(transport) ||
+    !['upstream', 'application'].includes(limitMode) ||
+    (limitMode === 'application' && transport !== 'sse') ||
     (reasoningEffort !== undefined && reasoningEffort !== 'none')
   )
     throw invalid();
@@ -55,5 +60,6 @@ export function resolveOpenAIChatConfig(
     baseUrl: baseUrl.replace(/\/+$/, ''),
     streamOnly: transport === 'sse',
     reasoningEffort,
+    applicationOutputLimit: limitMode === 'application',
   };
 }

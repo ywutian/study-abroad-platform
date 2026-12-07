@@ -123,7 +123,14 @@ export class OpenAIRoutedStream {
     { id: string; name: string; args: string }
   >();
   complete = false;
-  constructor(private readonly request: LLMChatRequest) {}
+  private outputBytes = 0;
+  constructor(private readonly request: LLMChatRequest, private readonly outputByteLimit?: number) {}
+
+  private reserveOutput(value: string): void {
+    this.outputBytes += Buffer.byteLength(value, 'utf8');
+    if (this.outputByteLimit !== undefined && this.outputBytes > this.outputByteLimit)
+      throw routedError(LLMErrorCode.OUTPUT_LIMIT);
+  }
 
   consume(frame: string): LLMStreamChunk[] {
     const text = frame
@@ -212,6 +219,7 @@ export class OpenAIRoutedStream {
     const output: LLMStreamChunk[] = [];
     if (delta.content !== undefined && delta.content !== null) {
       if (typeof delta.content !== 'string') throw routedError();
+      this.reserveOutput(delta.content);
       if (delta.content)
         output.push({ type: 'content', content: delta.content });
     }
@@ -226,6 +234,7 @@ export class OpenAIRoutedStream {
         if (item.id !== undefined) {
           if (typeof item.id !== 'string' || (entry.id && entry.id !== item.id))
             throw routedError();
+          this.reserveOutput(item.id);
           entry.id = item.id;
         }
         if (item.function !== undefined) {
@@ -233,6 +242,7 @@ export class OpenAIRoutedStream {
           for (const field of ['name', 'arguments'] as const) {
             if (fn[field] !== undefined && typeof fn[field] !== 'string')
               throw routedError();
+            this.reserveOutput((fn[field] as string | undefined) ?? '');
           }
           entry.name += (fn.name as string | undefined) ?? '';
           entry.args += (fn.arguments as string | undefined) ?? '';
@@ -262,6 +272,7 @@ export async function* streamRoutedOpenAI(input: {
   timeoutMs: number;
   body: Record<string, unknown>;
   request: LLMChatRequest;
+  outputByteLimit?: number;
 }): AsyncGenerator<LLMStreamChunk> {
   const controller = new AbortController();
   const started = Date.now();
@@ -337,7 +348,7 @@ export async function* streamRoutedOpenAI(input: {
         throw routedError();
       }
     };
-    const state = new OpenAIRoutedStream(input.request);
+    const state = new OpenAIRoutedStream(input.request, input.outputByteLimit);
     let buffer = '';
     function* consume(frame: string): Generator<LLMStreamChunk> {
       phase = 'protocol';

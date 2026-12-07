@@ -42,6 +42,7 @@ const CONFIG = JSON.parse(
       secret: string;
       secretVersion: number;
       transport: string;
+      tokenLimitMode: string;
       reasoningEffort?: string;
     };
   };
@@ -141,6 +142,7 @@ function main() {
     `OPENAI_CHAT_MODEL=${chat.model}`,
     `OPENAI_CHAT_BASE_URL=${chat.baseUrl}`,
     `OPENAI_CHAT_TRANSPORT=${chat.transport}`,
+    `OPENAI_CHAT_TOKEN_LIMIT_MODE=${chat.tokenLimitMode}`,
     ...(chat.reasoningEffort === undefined
       ? []
       : [`OPENAI_CHAT_REASONING_EFFORT=${chat.reasoningEffort}`]),

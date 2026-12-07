@@ -2,6 +2,7 @@
 import { ConfigService } from '@nestjs/config';
 import { OpenAIProvider } from '../src/modules/ai-agent/providers/openai.provider';
 import { runtimeModel } from '../src/modules/ai-agent/providers/runtime-model';
+import { requestEmbeddings } from '../src/modules/ai-agent/memory/embedding-contract';
 import {
   LLMChatRequest,
   LLMProviderError,
@@ -9,6 +10,19 @@ import {
 
 async function main() {
   if (!process.argv.includes('--live')) throw Error('LIVE_OPT_IN_REQUIRED');
+  if (process.argv.includes('--embedding-only')) {
+    if (!process.env.OPENAI_API_KEY) throw Error('EMBEDDING_CONFIG_REQUIRED');
+    const vectors = await requestEmbeddings(
+      process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1',
+      process.env.OPENAI_API_KEY,
+      'text-embedding-3-small',
+      ['Synthetic connection check.'],
+      15000,
+    );
+    console.log(JSON.stringify({ scenario: 'embedding', pass: vectors.length === 1 && vectors[0].length === 1536 }));
+    if (vectors.length !== 1 || vectors[0].length !== 1536) process.exitCode = 1;
+    return;
+  }
   if (!process.env.OPENAI_CHAT_API_KEY)
     throw Error('DEDICATED_CHAT_CONFIG_REQUIRED');
   const provider = new OpenAIProvider(

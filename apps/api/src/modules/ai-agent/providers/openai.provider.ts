@@ -36,6 +36,7 @@ export class OpenAIProvider implements ILLMProvider {
   private readonly requestTimeoutMs: number;
   private readonly streamOnly: boolean;
   private readonly reasoningEffort?: 'none';
+  private readonly applicationOutputLimit: boolean;
 
   constructor(private configService: ConfigService) {
     const chat = resolveOpenAIChatConfig((key) =>
@@ -45,6 +46,7 @@ export class OpenAIProvider implements ILLMProvider {
     this.baseUrl = chat.baseUrl;
     this.streamOnly = chat.streamOnly;
     this.reasoningEffort = chat.reasoningEffort;
+    this.applicationOutputLimit = chat.applicationOutputLimit === true;
     this.requestTimeoutMs = this.configService.get<number>(
       'AI_REQUEST_TIMEOUT_MS',
       120_000,
@@ -89,6 +91,9 @@ export class OpenAIProvider implements ILLMProvider {
         ),
         body: this.buildRequestBody(request, true),
         request,
+        outputByteLimit: this.applicationOutputLimit
+          ? this.outputByteLimit(request)
+          : undefined,
       });
       return;
     }
@@ -264,6 +269,9 @@ export class OpenAIProvider implements ILLMProvider {
         'tools',
         'tool_choice',
         'stream',
+        'max_tokens',
+        'max_completion_tokens',
+        'max_output_tokens',
       ]);
       for (const [key, value] of Object.entries(request.providerOptions)) {
         if (!reserved.has(key)) {
@@ -272,7 +280,21 @@ export class OpenAIProvider implements ILLMProvider {
       }
     }
 
+    if (this.applicationOutputLimit) {
+      // Subscription backends cannot enforce an upstream token cap. The
+      // explicit application mode bounds received output and aborts on excess.
+      delete body.max_tokens;
+      delete body.max_completion_tokens;
+      delete body.max_output_tokens;
+    }
     return body;
+  }
+
+  private outputByteLimit(request: LLMChatRequest): number {
+    const budget = request.maxTokens ?? 4000;
+    if (!Number.isSafeInteger(budget) || budget < 1)
+      throw new LLMProviderError('Invalid output budget', LLMErrorCode.INVALID_REQUEST, false);
+    return Math.min(128 * 1024, budget * 8);
   }
 
   /**
