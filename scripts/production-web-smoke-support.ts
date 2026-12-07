@@ -86,7 +86,7 @@ async function finishEssayFormTour(page: Page) {
   await wait(guide).toBeHidden();
 }
 
-export async function createEssay(
+export async function fillEssayForm(
   page: Page,
   report: ReturnType<typeof createSmokeReport>,
   title: string,
@@ -103,6 +103,16 @@ export async function createEssay(
   await form.getByPlaceholder('Enter essay title').fill(title);
   report.failedSubstep = 'fill_essay_content';
   await form.getByPlaceholder('Start writing...').fill(content);
+  return form;
+}
+
+export async function createEssay(
+  page: Page,
+  report: ReturnType<typeof createSmokeReport>,
+  title: string,
+  content: string
+) {
+  const form = await fillEssayForm(page, report, title, content);
   report.failedSubstep = 'create_essay_request';
   const [response] = await Promise.all([
     page.waitForResponse(isResponse(profileRoutes.essays(), 'POST')),
