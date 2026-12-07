@@ -248,11 +248,7 @@ export function observeChat(page: Page) {
   );
 }
 
-export async function verifyOrdinaryChat(
-  page: Page,
-  report: ReturnType<typeof createSmokeReport>,
-  request: (click: () => Promise<void>) => Promise<BrowserResponse>
-) {
+export async function prepareOrdinaryChat(page: Page, report: ReturnType<typeof createSmokeReport>) {
   report.failedSubstep = 'chat_wait_authenticated_ui';
   await wait(page.getByRole('button', { name: 'User menu', exact: true })).toBeVisible();
   const composer = page.getByPlaceholder('Type your question...', { exact: true });
@@ -266,6 +262,15 @@ export async function verifyOrdinaryChat(
   await wait(composer).toHaveValue(question);
   report.failedSubstep = 'chat_wait_send_enabled';
   await wait(send).toBeEnabled();
+  return send;
+}
+
+export async function verifyOrdinaryChat(
+  page: Page,
+  report: ReturnType<typeof createSmokeReport>,
+  request: (click: () => Promise<void>) => Promise<BrowserResponse>
+) {
+  const send = await prepareOrdinaryChat(page, report);
   report.failedSubstep = 'chat_attach_sse_observer';
   const observation = await observeChat(page);
   try {
