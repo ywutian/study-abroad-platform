@@ -1,6 +1,6 @@
 # Deploy Configuration
 
-**Last updated:** 2026-08-24
+**Last updated:** 2026-12-06
 
 GCP Cloud Run deploy config got fixed 10+ times — VPC connector, Cloud SQL,
 secrets, Cloud Run flags — across **five** workflows that each inline the same
@@ -18,7 +18,7 @@ workflow"_. The shared values kept drifting because nothing tied them together.
 | `regionSecret`                       | `GCP_REGION`                                         | every `--region` (via `${{ secrets.GCP_REGION }}`) |
 | `projectSecret`                      | `GCP_PROJECT_ID`                                     | project id                                         |
 | `llm.provider` / `model` / `baseUrl` | `openai` / `gpt-4o-mini` / official OpenAI API       | staging and legacy fallback                        |
-| `llm.productionChat`                 | DeepSeek / previous endpoint / existing secret / SSE | production chat and domain LLM calls               |
+| `llm.productionChat`                 | `gpt-5.4` / relay `/openai/v1` / `lumni-relay-api-key:1` / SSE | production chat and domain LLM calls               |
 | `llm.productionEmbeddingBaseUrl`     | existing production endpoint                         | preserve production embedding configuration        |
 | `services.prod` / `services.staging` | `study-abroad-api` / `study-abroad-api-staging`      | `gcloud run deploy` target                         |
 
@@ -26,6 +26,15 @@ Deploy workflows (`ci.yml`, `deploy-staging.yml`, `preview.yml`,
 `preview-cleanup.yml`, `school-media-backfill.yml`) still inline these values in
 their `gcloud` commands — but `check-deploy-config-drift.ts` enforces that every
 inline value matches the canonical source, so they can no longer diverge.
+
+Production chat uses the application-specific `lumni-production` relay key. The
+key has access to the existing service pools, with no individual upstream account
+binding. The relay retains account scheduling, availability and quota controls;
+upstream tokens never enter the application. Its value lives only in Secret
+Manager. Chat reasoning is explicitly `none` for bounded interactive requests.
+Run `scripts/ci/check-relay-provider.mjs` with a private key file on an authorised
+execution node to check structured SSE and tool calls without logging content.
+The application runtime, CI and container use Node 24 with pnpm 10.22.0.
 
 ## Guardrail
 
@@ -36,7 +45,7 @@ inline value matches the canonical source, so they can no longer diverge.
 - the region comes from `${{ secrets.GCP_REGION }}` — **never a hardcoded region**.
 - production chat uses its dedicated canonical endpoint/model/transport/secret as
   an atomic set; staging retains its original configuration. Production embedding
-  retains the active revision's endpoint and original `openai-api-key` binding.
+  retains its independent official endpoint and `openai-platform-api-key:2` binding.
 - the production image digest is attested and verified against the source commit
   and signer workflow before both migration and Cloud Run deployment.
 
