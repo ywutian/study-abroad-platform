@@ -6,6 +6,7 @@ import { requestEmbeddings } from '../src/modules/ai-agent/memory/embedding-cont
 import {
   LLMChatRequest,
   LLMProviderError,
+  upstreamErrorSlug,
 } from '../src/modules/ai-agent/providers/llm-provider.types';
 
 async function main() {
@@ -25,6 +26,61 @@ async function main() {
   }
   if (!process.env.OPENAI_CHAT_API_KEY)
     throw Error('DEDICATED_CHAT_CONFIG_REQUIRED');
+  if (process.argv.includes('--schema-only')) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 30000);
+    let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+    try {
+      const response = await fetch(`${process.env.OPENAI_CHAT_BASE_URL}/responses`, {
+        method: 'POST', redirect: 'error', signal: controller.signal,
+        headers: { Authorization: `Bearer ${process.env.OPENAI_CHAT_API_KEY}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: process.env.OPENAI_CHAT_MODEL, stream: true, store: false,
+          instructions: 'Follow the requested output exactly.',
+          input: [{ role: 'user', content: [{ type: 'input_text', text: 'Reply exactly OK.' }] }],
+        }),
+      });
+      if (!response.ok) {
+        console.log(JSON.stringify({ scenario: 'schema', pass: false, httpStatus: response.status }));
+        process.exitCode = 1; return;
+      }
+      reader = response.body!.getReader();
+      const decoder = new TextDecoder();
+      let pending = '', received = 0, complete = false;
+      const seen = new Set<string>();
+      while (!complete) {
+        const { value, done } = await reader.read();
+        received += value?.byteLength ?? 0;
+        if (received > 2 * 1024 * 1024) throw Error('SCHEMA_TOO_LARGE');
+        pending += decoder.decode(value, { stream: !done });
+        const lines = pending.split('\n'); pending = lines.pop() || '';
+        for (const line of lines) {
+          if (!line.startsWith('data:')) continue;
+          const raw = line.slice(5).trim();
+          if (raw === '[DONE]') continue;
+          const event = JSON.parse(raw);
+          const type = event.type;
+          if (typeof type !== 'string' || !/^[a-z._]+$/.test(type)) throw Error('SCHEMA_INVALID');
+          if (!seen.has(type)) {
+            seen.add(type);
+            console.log(JSON.stringify({ scenario: 'schema', event: type,
+              fields: Object.keys(event).filter((key) => /^[a-z_]+$/.test(key)),
+              hasModel: typeof event.response?.model === 'string', hasUsage: Boolean(event.response?.usage),
+              status: ['completed', 'in_progress', 'queued', 'failed', 'incomplete'].includes(event.response?.status) ? event.response.status : undefined,
+            }));
+          }
+          if (type === 'response.completed') complete = event.response?.status === 'completed';
+          if (type === 'error' || type === 'response.failed' || type === 'response.incomplete') throw Error('SCHEMA_FAILED');
+        }
+        if (done) break;
+      }
+      console.log(JSON.stringify({ scenario: 'schema', pass: complete }));
+      if (!complete) process.exitCode = 1;
+    } finally {
+      clearTimeout(timer); controller.abort();
+      await reader?.cancel().catch(() => undefined);
+    }
+    return;
+  }
   const provider = new OpenAIProvider(
     new ConfigService({ ...process.env, AI_REQUEST_TIMEOUT_MS: 30000 }),
   );
@@ -158,6 +214,8 @@ async function main() {
   if (failures) process.exitCode = 1;
 }
 void main().catch((error) => {
-  console.log(JSON.stringify({ pass: false, reason: error instanceof LLMProviderError ? error.code : 'PROBE_CONFIG_INVALID' }));
+  console.log(JSON.stringify({ pass: false, reason: error instanceof LLMProviderError ? error.code : 'PROBE_CONFIG_INVALID',
+    ...(error instanceof LLMProviderError ? { httpStatus: error.httpStatus, slug: upstreamErrorSlug(error.message) } : {}),
+  }));
   process.exitCode = 1;
 });
