@@ -8,7 +8,13 @@ import { QueryProvider } from '@/components/providers/query-provider';
 import { apiClient } from '@/lib/api';
 import messages from '@/messages/en.json';
 import { setAuthFromLogin, useAuthStore } from '@/stores/auth';
-import type { Essay, EssayReview, EssayRevision, EssaySuggestion } from '@/types/essay';
+import type {
+  Essay,
+  EssayReview,
+  EssayRevision,
+  EssaySuggestEditsResult,
+  EssaySuggestion,
+} from '@/types/essay';
 import EssaysPage from './page';
 
 const route = vi.hoisted(() => ({ replace: vi.fn() }));
@@ -257,6 +263,75 @@ describe('essay editing', () => {
 
     selectEssay(first);
     await screen.findByText(firstReview.verdict);
+  });
+
+  it('refreshes the original essay when suggestions finish while another essay is open', async () => {
+    const revision: EssayRevision = {
+      id: 'before-suggestions',
+      essayId: first.id,
+      title: first.title,
+      content: first.content,
+      wordCount: 4,
+      reason: 'Version saved for the first essay suggestions.',
+      source: 'ai',
+      createdAt: first.createdAt,
+    };
+    const suggestion: EssaySuggestion = {
+      id: 'first-suggestion',
+      essayId: first.id,
+      kind: 'clarity',
+      originalText: first.content,
+      replacementText: 'A clearer opening for the first essay.',
+      reason: 'Show the decision through a concrete example.',
+      status: 'PENDING',
+      insertMode: 'replace',
+      createdAt: first.createdAt,
+      updatedAt: first.updatedAt,
+    };
+    let suggestionsReady = false;
+    let finishSuggestions!: (result: EssaySuggestEditsResult) => void;
+    const pendingSuggestions = new Promise<EssaySuggestEditsResult>((resolve) => {
+      finishSuggestions = resolve;
+    });
+    vi.mocked(apiClient.post).mockReturnValueOnce(pendingSuggestions);
+    vi.mocked(apiClient.get).mockImplementation(async (path) => {
+      if (path === profileRoutes.essays()) return savedEssays;
+      if (suggestionsReady && path === profileRoutes.essaySuggestions(first.id)) return [suggestion];
+      if (suggestionsReady && path === profileRoutes.essayRevisions(first.id)) return [revision];
+      return [];
+    });
+    const suggestButton = () =>
+      screen.getAllByRole('button', { name: messages.essays.workbench.actions.suggest })[0];
+
+    renderEssays();
+    await waitFor(() => expect(editor()).toHaveValue(first.content));
+    await screen.findByText(messages.essays.workbench.suggestions.emptyTitle);
+    fireEvent.click(suggestButton());
+    await waitFor(() =>
+      expect(apiClient.post).toHaveBeenCalledExactlyOnceWith(
+        essayAiRoutes.suggestEdits(),
+        { essayId: first.id, style: 'concise' },
+        expect.objectContaining({ directApi: true })
+      )
+    );
+
+    selectEssay(second);
+    expect(editor()).toHaveValue(second.content);
+    await act(async () => {
+      suggestionsReady = true;
+      finishSuggestions({ suggestions: [suggestion], revisionId: revision.id, tokenUsed: 20 });
+      await pendingSuggestions;
+    });
+    await waitFor(() => expect(suggestButton()).toBeEnabled());
+    expect(screen.queryByText(suggestion.replacementText)).not.toBeInTheDocument();
+
+    selectEssay(first);
+    await screen.findByText(suggestion.replacementText);
+    fireEvent.mouseDown(screen.getAllByRole('tab', { name: messages.essays.workbench.tabs.versions })[0], {
+      button: 0,
+      ctrlKey: false,
+    });
+    await screen.findByText(revision.reason!);
   });
 
   it('waits for typing to settle before saving the latest text', async () => {
