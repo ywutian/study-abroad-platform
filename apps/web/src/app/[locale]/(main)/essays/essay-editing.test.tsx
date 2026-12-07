@@ -327,10 +327,10 @@ describe('essay editing', () => {
 
     selectEssay(first);
     await screen.findByText(suggestion.replacementText);
-    fireEvent.mouseDown(screen.getAllByRole('tab', { name: messages.essays.workbench.tabs.versions })[0], {
-      button: 0,
-      ctrlKey: false,
-    });
+    fireEvent.mouseDown(
+      screen.getAllByRole('tab', { name: messages.essays.workbench.tabs.versions })[0],
+      { button: 0, ctrlKey: false }
+    );
     await screen.findByText(revision.reason!);
   });
 

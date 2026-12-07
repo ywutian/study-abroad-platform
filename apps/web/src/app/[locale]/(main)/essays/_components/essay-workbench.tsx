@@ -46,7 +46,6 @@ import type {
   EssayReview,
   EssayRevision,
   EssaySuggestion,
-  EssaySuggestEditsResult,
 } from '@/types/essay';
 
 interface EssayWorkbenchProps {
@@ -184,7 +183,8 @@ export function EssayWorkbench({
   const fmt = useFormatter();
   const queryClient = useQueryClient();
   const [query, setQuery] = useState('');
-  const [reviewResult, setReviewResult] = useState<EssayReview | null>(null);
+  const [reviews, setReviews] = useState(() => new Map<string, EssayReview>());
+  const reviewResult = selectedEssay ? (reviews.get(selectedEssay.id) ?? null) : null;
   const { draft, saveState, savingDraft, hasUnsavedDrafts, updateDraft } = useEssayDraft(
     selectedEssay,
     essays,
@@ -237,14 +237,16 @@ export function EssayWorkbench({
     [aiHistoryQuery.data]
   );
 
-  const reviewMutation = useEssayReview((data) => {
-    setReviewResult(data);
+  const reviewMutation = useEssayReview((data, { essayId }) => {
+    setReviews((current) => new Map(current).set(essayId, data));
     toast.success(t('essays.workbench.toast.reviewReady'));
   });
 
-  const suggestMutation = useEssaySuggestEdits((data: EssaySuggestEditsResult) => {
-    suggestionsQuery.refetch();
-    revisionsQuery.refetch();
+  const suggestMutation = useEssaySuggestEdits(async (data, { essayId }) => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['essay-suggestions', essayId], exact: true }),
+      queryClient.invalidateQueries({ queryKey: ['essay-revisions', essayId], exact: true }),
+    ]);
     toast.success(t('essays.workbench.toast.suggestionsReady', { count: data.suggestions.length }));
   });
 
