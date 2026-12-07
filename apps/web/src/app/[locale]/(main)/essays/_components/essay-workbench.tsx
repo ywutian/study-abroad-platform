@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -27,7 +27,6 @@ import {
 import Link from 'next/link';
 import { apiClient } from '@/lib/api';
 import { getLocalizedName } from '@/lib/i18n/locale-utils';
-import { useDebounce } from '@/hooks';
 import { useEssayReview, useEssaySuggestEdits } from '@/hooks/use-essay-ai';
 import { essayAiRoutes, profileRoutes, type GalleryEssayEvidence } from '@study-abroad/shared';
 import { Badge } from '@/components/ui/badge';
@@ -40,6 +39,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
+import { useEssayDraft, type EssaySaveState, type SaveEssayDraft } from './use-essay-draft';
 import type {
   Essay,
   EssayReview,
@@ -56,16 +56,9 @@ interface EssayWorkbenchProps {
   onCreate: () => void;
   onCreateFromPrompt: () => void;
   onDelete: (id: string) => void;
-  onSave: (
-    id: string,
-    data: { title: string; prompt?: string; content: string; essayPromptId?: string },
-    silent?: boolean
-  ) => void;
-  isSaving: boolean;
+  onSave: SaveEssayDraft;
   getWordCount: (text: string) => number;
 }
-
-type SaveState = 'saved' | 'dirty' | 'saving' | 'error';
 
 interface EssayAIHistoryItem {
   id: string;
@@ -92,7 +85,7 @@ function toValidDate(value: unknown) {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-function getSaveLabel(t: ReturnType<typeof useTranslations>, state: SaveState) {
+function getSaveLabel(t: ReturnType<typeof useTranslations>, state: EssaySaveState) {
   if (state === 'dirty') return t('essays.workbench.save.dirty');
   if (state === 'saving') return t('essays.workbench.save.saving');
   if (state === 'error') return t('essays.workbench.save.error');
@@ -179,20 +172,15 @@ export function EssayWorkbench({
   onCreateFromPrompt,
   onDelete,
   onSave,
-  isSaving,
   getWordCount,
 }: EssayWorkbenchProps) {
   const t = useTranslations();
   const locale = useLocale();
   const fmt = useFormatter();
   const queryClient = useQueryClient();
-  const loadedEssayIdRef = useRef<string | null>(null);
-
   const [query, setQuery] = useState('');
-  const [draft, setDraft] = useState({ title: '', prompt: '', content: '' });
-  const [saveState, setSaveState] = useState<SaveState>('saved');
   const [reviewResult, setReviewResult] = useState<EssayReview | null>(null);
-  const debouncedDraft = useDebounce(draft, 1200);
+  const { draft, saveState, updateDraft } = useEssayDraft(selectedEssay, onSave);
 
   const filteredEssays = useMemo(() => {
     const items = essays ?? [];
@@ -205,16 +193,11 @@ export function EssayWorkbench({
     );
   }, [essays, query]);
 
-  const draftContent = draft.content ?? '';
+  const draftContent = draft.content;
   const wordCount = getWordCount(draftContent);
   const wordLimit = selectedEssay?.linkedPrompt?.wordLimit;
   const wordRatio = wordLimit ? Math.min(100, Math.round((wordCount / wordLimit) * 100)) : 0;
   const isOverLimit = Boolean(wordLimit && wordCount > wordLimit);
-  const isDirty =
-    !!selectedEssay &&
-    ((draft.title ?? '') !== (selectedEssay.title ?? '') ||
-      draft.prompt !== (selectedEssay.prompt ?? '') ||
-      draftContent !== (selectedEssay.content ?? ''));
 
   const suggestionsQuery = useQuery({
     queryKey: ['essay-suggestions', selectedEssay?.id],
@@ -268,8 +251,6 @@ export function EssayWorkbench({
     mutationFn: (revisionId: string) =>
       apiClient.post<Essay>(profileRoutes.essayRevisionRestore(selectedEssay!.id, revisionId), {}),
     onSuccess: () => {
-      loadedEssayIdRef.current = null;
-      setSaveState('saved');
       queryClient.invalidateQueries({ queryKey: ['essays'] });
       revisionsQuery.refetch();
       toast.success(t('essays.workbench.toast.revisionRestored'));
@@ -283,8 +264,6 @@ export function EssayWorkbench({
         {}
       ),
     onSuccess: () => {
-      loadedEssayIdRef.current = null;
-      setSaveState('saved');
       queryClient.invalidateQueries({ queryKey: ['essays'] });
       suggestionsQuery.refetch();
       revisionsQuery.refetch();
@@ -307,59 +286,10 @@ export function EssayWorkbench({
     },
   });
 
-  useEffect(() => {
-    if (!selectedEssay) {
-      loadedEssayIdRef.current = null;
-      setDraft({ title: '', prompt: '', content: '' });
-      setSaveState('saved');
-      return;
-    }
-
-    const nextDraft = {
-      title: selectedEssay.title ?? '',
-      prompt: selectedEssay.prompt ?? '',
-      content: selectedEssay.content ?? '',
-    };
-
-    if (loadedEssayIdRef.current !== selectedEssay.id || (!isDirty && saveState === 'saved')) {
-      loadedEssayIdRef.current = selectedEssay.id;
-      setDraft(nextDraft);
-      setSaveState('saved');
-    }
-  }, [isDirty, selectedEssay, saveState]);
-
-  useEffect(() => {
-    if (!selectedEssay || !isDirty) return;
-    if (!debouncedDraft.title.trim() || !(debouncedDraft.content ?? '').trim()) return;
-    setSaveState('saving');
-    onSave(
-      selectedEssay.id,
-      {
-        title: debouncedDraft.title,
-        prompt: debouncedDraft.prompt || undefined,
-        content: debouncedDraft.content ?? '',
-        essayPromptId: selectedEssay.essayPromptId,
-      },
-      true
-    );
-  }, [debouncedDraft, isDirty, onSave, selectedEssay]);
-
-  useEffect(() => {
-    if (isSaving && saveState === 'dirty') {
-      setSaveState('saving');
-      return;
-    }
-    if (!isSaving && saveState === 'saving') {
-      setSaveState('saved');
-    }
-  }, [isSaving, saveState]);
-
-  const updateDraft = (field: keyof typeof draft, value: string) => {
-    setDraft((current) => ({ ...current, [field]: value }));
-    setSaveState('dirty');
-  };
-
-  const canRunAi = Boolean(selectedEssay && saveState === 'saved' && draftContent.trim());
+  const isReplacingDraft = applySuggestionMutation.isPending || restoreMutation.isPending;
+  const canRunAi = Boolean(
+    selectedEssay && saveState === 'saved' && draftContent.trim() && !isReplacingDraft
+  );
   const selectedUpdatedAt = toValidDate(selectedEssay?.updatedAt);
   const schoolName = selectedEssay?.linkedPrompt?.school
     ? getLocalizedName(
@@ -387,7 +317,8 @@ export function EssayWorkbench({
       <div className="flex flex-col gap-3 border-b p-4 xl:flex-row xl:items-start xl:justify-between">
         <div className="min-w-0 flex-1 space-y-2">
           <Input
-            value={draft.title ?? ''}
+            value={draft.title}
+            readOnly={isReplacingDraft}
             onChange={(event) => updateDraft('title', event.target.value)}
             className="h-auto border-0 bg-transparent px-0 text-xl font-semibold shadow-none focus-visible:ring-0"
             aria-label={t('essays.label.title')}
@@ -432,7 +363,7 @@ export function EssayWorkbench({
             variant="outline"
             size="sm"
             onClick={() => snapshotMutation.mutate()}
-            disabled={!selectedEssay || saveState !== 'saved' || snapshotMutation.isPending}
+            disabled={saveState !== 'saved' || isReplacingDraft || snapshotMutation.isPending}
           >
             {snapshotMutation.isPending ? (
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -483,7 +414,8 @@ export function EssayWorkbench({
             )}
           </div>
           <Textarea
-            value={draft.prompt ?? ''}
+            value={draft.prompt}
+            readOnly={isReplacingDraft}
             onChange={(event) => updateDraft('prompt', event.target.value)}
             rows={3}
             className="resize-none border-0 bg-transparent p-0 text-sm shadow-none focus-visible:ring-0"
@@ -499,6 +431,7 @@ export function EssayWorkbench({
 
         <Textarea
           value={draftContent}
+          readOnly={isReplacingDraft}
           onChange={(event) => updateDraft('content', event.target.value)}
           className="min-h-[520px] resize-y rounded-md border bg-background p-5 text-base leading-8 shadow-none focus-visible:ring-1"
           placeholder={t('essays.placeholder.content')}
@@ -930,7 +863,7 @@ function InsightPanel({
                       size="sm"
                       className="flex-1"
                       onClick={() => onApply(suggestion.id)}
-                      disabled={applyPending || rejectPending}
+                      disabled={!canRunAi || applyPending || rejectPending}
                     >
                       {applyPending ? (
                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -1006,7 +939,7 @@ function InsightPanel({
                       size="sm"
                       variant="outline"
                       onClick={() => onRestore(revision.id)}
-                      disabled={restorePending}
+                      disabled={!canRunAi || restorePending}
                     >
                       {restorePending ? (
                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />

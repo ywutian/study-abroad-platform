@@ -12,14 +12,6 @@ import {
 } from 'lucide-react';
 import type { TabConfig } from './types';
 
-export const GRADES = [
-  { value: 'FRESHMAN', labelKey: 'profile.grades.freshman' },
-  { value: 'SOPHOMORE', labelKey: 'profile.grades.sophomore' },
-  { value: 'JUNIOR', labelKey: 'profile.grades.junior' },
-  { value: 'SENIOR', labelKey: 'profile.grades.senior' },
-  { value: 'GAP_YEAR', labelKey: 'profile.grades.gapYear' },
-];
-
 export const BUDGET_TIERS = [
   { value: 'LOW', labelKey: 'profile.budgetTiers.low' },
   { value: 'MEDIUM', labelKey: 'profile.budgetTiers.medium' },

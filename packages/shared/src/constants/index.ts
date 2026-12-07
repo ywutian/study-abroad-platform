@@ -83,13 +83,13 @@ export const AWARD_LEVELS = {
   INTERNATIONAL: { label: 'International', labelZh: '国际级' },
 } as const;
 
-// 年级
+// High-school applicant grades.
 export const GRADES = {
-  FRESHMAN: { label: 'Freshman (9th)', labelZh: '高一' },
-  SOPHOMORE: { label: 'Sophomore (10th)', labelZh: '高二' },
-  JUNIOR: { label: 'Junior (11th)', labelZh: '高三' },
-  SENIOR: { label: 'Senior (12th)', labelZh: '高四/Gap Year' },
-  GAP_YEAR: { label: 'Gap Year', labelZh: 'Gap Year' },
+  FRESHMAN: { label: 'Freshman (9th)', labelZh: '9 年级' },
+  SOPHOMORE: { label: 'Sophomore (10th)', labelZh: '10 年级' },
+  JUNIOR: { label: 'Junior (11th)', labelZh: '11 年级' },
+  SENIOR: { label: 'Senior (12th)', labelZh: '12 年级' },
+  GAP_YEAR: { label: 'Gap Year', labelZh: '间隔年' },
 } as const;
 
 // 举报原因

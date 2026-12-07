@@ -565,13 +565,6 @@
         "shortDescription": "一句话描述即可",
         "schoolSearch": "搜索大学"
       },
-      "grades": {
-        "FRESHMAN": "9 年级",
-        "SOPHOMORE": "10 年级",
-        "JUNIOR": "11 年级",
-        "SENIOR": "12 年级",
-        "GAP_YEAR": "间隔年"
-      },
       "educationSystems": {
         "AP": "AP",
         "IB": "IB",
@@ -1937,13 +1930,6 @@
       "weightedGpaExample": "如：4.32",
       "intendedMajor": "例如：计算机科学",
       "secondMajor": "例如：数学"
-    },
-    "grades": {
-      "freshman": "高一 / 大一",
-      "sophomore": "高二 / 大二",
-      "junior": "高三 / 大三",
-      "senior": "大四",
-      "gapYear": "间隔年"
     },
     "budgetTiers": {
       "low": "50万以下/年",

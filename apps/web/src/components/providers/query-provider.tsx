@@ -1,9 +1,11 @@
 'use client';
 
 import { QueryClient, QueryClientProvider, QueryCache, MutationCache } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { ApiError } from '@/lib/api/api-error';
+import { usePathname, useRouter } from '@/lib/i18n/navigation';
+import { useAuthStore } from '@/stores/auth';
 
 // 扩展 React Query 类型，支持 meta.skipGlobalErrorToast
 declare module '@tanstack/react-query' {
@@ -32,6 +34,8 @@ function getErrorMessage(error: unknown): string {
 }
 
 export function QueryProvider({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const router = useRouter();
   const [queryClient] = useState(
     () =>
       new QueryClient({
@@ -69,6 +73,21 @@ export function QueryProvider({ children }: { children: React.ReactNode }) {
           },
         },
       })
+  );
+
+  useEffect(
+    () =>
+      useAuthStore.subscribe((session, previous) => {
+        const signedOut = Boolean(previous.accessToken && !session.accessToken);
+        const changedAccount = previous.user && previous.user.id !== session.user?.id;
+        if (signedOut || changedAccount) {
+          // Query keys are reused across accounts. Discard queries and
+          // mutation data together at the session boundary.
+          queryClient.clear();
+        }
+        if (signedOut && pathname !== '/login') router.replace('/login');
+      }),
+    [pathname, queryClient, router]
   );
 
   return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
