@@ -32,7 +32,7 @@ export function useUnsavedChanges(hasChanges: boolean, options: UseUnsavedChange
     };
 
     const handlePopState = (event: PopStateEvent) => {
-      if (window.location.href === currentUrl || window.confirm(message)) return;
+      if (currentUrl === window.location.href || window.confirm(message)) return;
       event.stopImmediatePropagation();
       window.history.pushState(currentState, '', currentUrl);
     };
