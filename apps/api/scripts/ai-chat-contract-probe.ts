@@ -153,7 +153,7 @@ async function main() {
   }
   if (failures) process.exitCode = 1;
 }
-void main().catch(() => {
-  console.log(JSON.stringify({ pass: false, reason: 'PROBE_CONFIG_INVALID' }));
+void main().catch((error) => {
+  console.log(JSON.stringify({ pass: false, reason: error instanceof LLMProviderError ? error.code : 'PROBE_CONFIG_INVALID' }));
   process.exitCode = 1;
 });
