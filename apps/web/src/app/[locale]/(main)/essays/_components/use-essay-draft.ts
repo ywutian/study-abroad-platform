@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Essay } from '@/types/essay';
 
 type DraftFields = { title: string; prompt: string; content: string };
@@ -24,8 +24,15 @@ function draftFields(essay: Essay | null): DraftFields {
   };
 }
 
-export function useEssayDraft(essay: Essay | null, save: SaveEssayDraft) {
+export function useEssayDraft(
+  essay: Essay | null,
+  essays: Essay[] | undefined,
+  deletingEssayId: string | null,
+  save: SaveEssayDraft
+) {
   const [pendingById, setPendingById] = useState<Record<string, PendingDraft>>({});
+  const essayIds = useMemo(() => new Set(essays?.map(({ id }) => id)), [essays]);
+  const selectedId = essay?.id;
   const pending = essay ? pendingById[essay.id] : undefined;
   const draft = pending?.fields ?? draftFields(essay);
   const saveState: EssaySaveState = !pending
@@ -38,8 +45,14 @@ export function useEssayDraft(essay: Essay | null, save: SaveEssayDraft) {
 
   useEffect(() => {
     const timers: ReturnType<typeof setTimeout>[] = [];
+    const removed: string[] = [];
 
     for (const [id, pending] of Object.entries(pendingById)) {
+      if (essays && !essayIds.has(id) && id !== selectedId) {
+        removed.push(id);
+        continue;
+      }
+      if (id === deletingEssayId) continue;
       const { fields, inFlight, failed, saveAt } = pending;
       if (inFlight || failed || !fields.title.trim() || !fields.content.trim()) continue;
 
@@ -71,8 +84,15 @@ export function useEssayDraft(essay: Essay | null, save: SaveEssayDraft) {
       timers.push(timer);
     }
 
+    if (removed.length) {
+      setPendingById((current) => {
+        const remaining = { ...current };
+        for (const id of removed) delete remaining[id];
+        return remaining;
+      });
+    }
     return () => timers.forEach(clearTimeout);
-  }, [pendingById, save]);
+  }, [deletingEssayId, essayIds, essays, pendingById, save, selectedId]);
 
   const updateDraft = (field: keyof DraftFields, value: string) => {
     if (!essay) return;
@@ -92,5 +112,11 @@ export function useEssayDraft(essay: Essay | null, save: SaveEssayDraft) {
     });
   };
 
-  return { draft, saveState, updateDraft };
+  return {
+    draft,
+    saveState,
+    savingDraft: Boolean(pending?.inFlight),
+    hasUnsavedDrafts: Object.keys(pendingById).length > 0,
+    updateDraft,
+  };
 }

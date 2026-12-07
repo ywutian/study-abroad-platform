@@ -49,6 +49,8 @@ function EssayWorkspace() {
         onCreate={mgr.handleCreate}
         onCreateFromPrompt={mgr.handleCreateFromPrompt}
         onDelete={mgr.handleDelete}
+        deletingEssayId={mgr.isDeleteOpen ? mgr.essayToDelete : null}
+        onEssayUpdated={mgr.commitEssay}
         onSave={mgr.saveEssay}
         getWordCount={mgr.getWordCount}
       />

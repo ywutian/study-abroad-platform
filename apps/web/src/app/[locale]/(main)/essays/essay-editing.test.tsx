@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { profileRoutes } from '@study-abroad/shared';
 import { NextIntlClientProvider } from 'next-intl';
@@ -8,7 +8,7 @@ import { QueryProvider } from '@/components/providers/query-provider';
 import { apiClient } from '@/lib/api';
 import messages from '@/messages/en.json';
 import { setAuthFromLogin, useAuthStore } from '@/stores/auth';
-import type { Essay } from '@/types/essay';
+import type { Essay, EssayRevision, EssaySuggestion } from '@/types/essay';
 import EssaysPage from './page';
 
 const route = vi.hoisted(() => ({ replace: vi.fn() }));
@@ -20,6 +20,7 @@ vi.mock('@/lib/i18n/navigation', () => ({
 }));
 
 vi.mock('next/navigation', () => ({
+  useRouter: () => route,
   useSearchParams: () => new URLSearchParams(),
 }));
 
@@ -27,7 +28,7 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/components/layout/header', () => ({ Header: () => null }));
 
 vi.mock('@/lib/api', () => ({
-  apiClient: { get: vi.fn(), put: vi.fn() },
+  apiClient: { delete: vi.fn(), get: vi.fn(), post: vi.fn(), put: vi.fn() },
 }));
 
 const first: Essay = {
@@ -47,7 +48,7 @@ const second: Essay = {
 
 const editorPlaceholder = messages.essays.placeholder.content;
 
-function renderEssays() {
+function renderEssays(onNavigate?: () => void) {
   let cache: QueryClient | undefined;
   function Page() {
     cache = useQueryClient();
@@ -68,6 +69,17 @@ function renderEssays() {
     >
       <QueryProvider>
         <TourProvider>
+          {onNavigate && (
+            <a
+              href="/dashboard"
+              onClick={(event) => {
+                event.preventDefault();
+                onNavigate();
+              }}
+            >
+              Dashboard
+            </a>
+          )}
           <Page />
         </TourProvider>
       </QueryProvider>
@@ -123,6 +135,7 @@ describe('essay editing', () => {
     cleanup();
     vi.useRealTimers();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
     vi.resetAllMocks();
   });
 
@@ -200,6 +213,128 @@ describe('essay editing', () => {
       profileRoutes.essay(first.id),
       expect.objectContaining({ content: 'A new first essay draft.' })
     );
+  });
+
+  it.each(['revision', 'suggestion'] as const)(
+    'preserves the result of a %s when editing before the list request returns',
+    async (kind) => {
+      const editedContent = 'The server returned updated essay content.';
+      const updated = { ...first, content: editedContent, updatedAt: '2026-11-25T13:00:00Z' };
+      const revision: EssayRevision = {
+        id: 'revision',
+        essayId: first.id,
+        title: first.title,
+        content: editedContent,
+        wordCount: 7,
+        source: 'manual',
+        createdAt: first.createdAt,
+      };
+      const suggestion: EssaySuggestion = {
+        id: 'suggestion',
+        essayId: first.id,
+        kind: 'clarity',
+        originalText: first.content,
+        replacementText: editedContent,
+        reason: 'Make the opening clearer.',
+        insertMode: 'replace',
+        status: 'PENDING',
+        createdAt: first.createdAt,
+        updatedAt: first.updatedAt,
+      };
+      let serveInitialList = true;
+      vi.mocked(apiClient.get).mockImplementation(async (path) => {
+        if (path === profileRoutes.essays()) {
+          if (serveInitialList) {
+            serveInitialList = false;
+            return [first, second];
+          }
+          return new Promise(() => {});
+        }
+        if (path === profileRoutes.essayRevisions(first.id)) return [revision];
+        if (path === profileRoutes.essaySuggestions(first.id)) return [suggestion];
+        return [];
+      });
+
+      let finishAction: () => void = () => {};
+      vi.mocked(apiClient.post).mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            finishAction = () =>
+              resolve(kind === 'revision' ? updated : { essay: updated, suggestion });
+          })
+      );
+
+      renderEssays();
+      await waitFor(() => expect(editor()).toHaveValue(first.content));
+      if (kind === 'revision') {
+        const tab = screen.getAllByRole('tab', { name: messages.essays.workbench.tabs.versions })[0];
+        fireEvent.mouseDown(tab, { button: 0, ctrlKey: false });
+      }
+      const action =
+        kind === 'revision'
+          ? messages.essays.workbench.versions.restore
+          : messages.essays.workbench.suggestions.apply;
+      await waitFor(() => expect(screen.getAllByRole('button', { name: action })[0]).toBeEnabled());
+      fireEvent.click(screen.getAllByRole('button', { name: action })[0]);
+      await waitFor(() => expect(editor()).toHaveAttribute('readonly'));
+
+      await act(async () => finishAction());
+      await waitFor(() => expect(editor()).not.toHaveAttribute('readonly'));
+      vi.useFakeTimers();
+      const title = screen.getAllByRole('textbox', { name: messages.essays.label.title })[0];
+      fireEvent.change(title, { target: { value: 'Renamed after the server edit' } });
+      await act(async () => vi.advanceTimersByTimeAsync(1300));
+
+      expect(apiClient.put).toHaveBeenCalledExactlyOnceWith(
+        profileRoutes.essay(first.id),
+        expect.objectContaining({ title: 'Renamed after the server edit', content: editedContent })
+      );
+    }
+  );
+
+  it('discards a scheduled save when the user deletes that essay', async () => {
+    vi.mocked(apiClient.delete).mockImplementation(async () => {
+      savedEssays = [second];
+    });
+
+    renderEssays();
+    await waitFor(() => expect(editor()).toHaveValue(first.content));
+    vi.useFakeTimers();
+
+    fireEvent.change(editor(), { target: { value: 'Unsaved text for the deleted essay.' } });
+    fireEvent.click(screen.getAllByRole('button', { name: messages.common.delete })[0]);
+    fireEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: messages.common.delete })
+    );
+    await act(async () => vi.advanceTimersByTimeAsync(1600));
+
+    expect(apiClient.delete).toHaveBeenCalledExactlyOnceWith(profileRoutes.essay(first.id));
+    expect(editor()).toHaveValue(second.content);
+    expect(apiClient.put).not.toHaveBeenCalled();
+  });
+
+  it('warns before unloading the page with unsaved text', async () => {
+    renderEssays();
+    await waitFor(() => expect(editor()).toHaveValue(first.content));
+    fireEvent.change(editor(), { target: { value: 'Unsaved essay text.' } });
+
+    const unload = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(true);
+  });
+
+  it('keeps unsaved text on screen when the user cancels a navigation', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const onNavigate = vi.fn();
+    renderEssays(onNavigate);
+    await waitFor(() => expect(editor()).toHaveValue(first.content));
+    fireEvent.change(editor(), { target: { value: 'Unsaved essay text.' } });
+
+    fireEvent.click(screen.getByRole('link', { name: 'Dashboard' }));
+
+    expect(window.confirm).toHaveBeenCalledTimes(1);
+    expect(onNavigate).not.toHaveBeenCalled();
+    expect(editor()).toHaveValue('Unsaved essay text.');
   });
 
   it('clears the private draft and leaves the protected route when the user signs out', async () => {

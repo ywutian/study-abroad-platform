@@ -293,16 +293,20 @@ export function EssayDeleteDialog({
   const t = useTranslations();
 
   return (
-    <AlertDialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
+    <AlertDialog open={isDeleteOpen} onOpenChange={(open) => !isDeleting && setIsDeleteOpen(open)}>
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{t('essays.dialog.deleteTitle')}</AlertDialogTitle>
           <AlertDialogDescription>{t('essays.dialog.deleteDesc')}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
+          <AlertDialogCancel disabled={isDeleting}>{t('common.cancel')}</AlertDialogCancel>
           <AlertDialogAction
-            onClick={onConfirmDelete}
+            onClick={(event) => {
+              event.preventDefault();
+              onConfirmDelete();
+            }}
+            disabled={isDeleting}
             className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
           >
             {isDeleting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}

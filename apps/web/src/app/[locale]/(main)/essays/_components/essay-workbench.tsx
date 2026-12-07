@@ -28,6 +28,7 @@ import Link from 'next/link';
 import { apiClient } from '@/lib/api';
 import { getLocalizedName } from '@/lib/i18n/locale-utils';
 import { useEssayReview, useEssaySuggestEdits } from '@/hooks/use-essay-ai';
+import { useUnsavedChanges } from '@/hooks/use-unsaved-changes';
 import { essayAiRoutes, profileRoutes, type GalleryEssayEvidence } from '@study-abroad/shared';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -56,6 +57,8 @@ interface EssayWorkbenchProps {
   onCreate: () => void;
   onCreateFromPrompt: () => void;
   onDelete: (id: string) => void;
+  deletingEssayId: string | null;
+  onEssayUpdated: (essay: Essay) => Promise<void>;
   onSave: SaveEssayDraft;
   getWordCount: (text: string) => number;
 }
@@ -171,6 +174,8 @@ export function EssayWorkbench({
   onCreate,
   onCreateFromPrompt,
   onDelete,
+  deletingEssayId,
+  onEssayUpdated,
   onSave,
   getWordCount,
 }: EssayWorkbenchProps) {
@@ -180,7 +185,16 @@ export function EssayWorkbench({
   const queryClient = useQueryClient();
   const [query, setQuery] = useState('');
   const [reviewResult, setReviewResult] = useState<EssayReview | null>(null);
-  const { draft, saveState, updateDraft } = useEssayDraft(selectedEssay, onSave);
+  const { draft, saveState, savingDraft, hasUnsavedDrafts, updateDraft } = useEssayDraft(
+    selectedEssay,
+    essays,
+    deletingEssayId,
+    onSave
+  );
+  useUnsavedChanges(hasUnsavedDrafts, {
+    guardLinks: true,
+    message: t('ui.unsavedChanges.description'),
+  });
 
   const filteredEssays = useMemo(() => {
     const items = essays ?? [];
@@ -248,25 +262,25 @@ export function EssayWorkbench({
   });
 
   const restoreMutation = useMutation({
-    mutationFn: (revisionId: string) =>
-      apiClient.post<Essay>(profileRoutes.essayRevisionRestore(selectedEssay!.id, revisionId), {}),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['essays'] });
-      revisionsQuery.refetch();
+    mutationFn: ({ essayId, revisionId }: { essayId: string; revisionId: string }) =>
+      apiClient.post<Essay>(profileRoutes.essayRevisionRestore(essayId, revisionId), {}),
+    onSuccess: async (essay) => {
+      await onEssayUpdated(essay);
+      void queryClient.invalidateQueries({ queryKey: ['essay-revisions', essay.id] });
       toast.success(t('essays.workbench.toast.revisionRestored'));
     },
   });
 
   const applySuggestionMutation = useMutation({
-    mutationFn: (suggestionId: string) =>
+    mutationFn: ({ essayId, suggestionId }: { essayId: string; suggestionId: string }) =>
       apiClient.post<{ essay: Essay; suggestion: EssaySuggestion }>(
-        profileRoutes.essaySuggestionApply(selectedEssay!.id, suggestionId),
+        profileRoutes.essaySuggestionApply(essayId, suggestionId),
         {}
       ),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['essays'] });
-      suggestionsQuery.refetch();
-      revisionsQuery.refetch();
+    onSuccess: async ({ essay }) => {
+      await onEssayUpdated(essay);
+      void queryClient.invalidateQueries({ queryKey: ['essay-suggestions', essay.id] });
+      void queryClient.invalidateQueries({ queryKey: ['essay-revisions', essay.id] });
       toast.success(t('essays.workbench.toast.suggestionApplied'));
     },
   });
@@ -286,7 +300,10 @@ export function EssayWorkbench({
     },
   });
 
-  const isReplacingDraft = applySuggestionMutation.isPending || restoreMutation.isPending;
+  const isReplacingDraft =
+    (applySuggestionMutation.isPending &&
+      applySuggestionMutation.variables?.essayId === selectedEssay?.id) ||
+    (restoreMutation.isPending && restoreMutation.variables?.essayId === selectedEssay?.id);
   const canRunAi = Boolean(
     selectedEssay && saveState === 'saved' && draftContent.trim() && !isReplacingDraft
   );
@@ -389,6 +406,7 @@ export function EssayWorkbench({
             variant="soft-destructive"
             size="icon"
             onClick={() => onDelete(selectedEssay.id)}
+            disabled={savingDraft || isReplacingDraft}
             aria-label={t('common.delete')}
           >
             <Trash2 className="h-4 w-4" />
@@ -461,9 +479,13 @@ export function EssayWorkbench({
       onSuggest={() =>
         selectedEssay && suggestMutation.mutate({ essayId: selectedEssay.id, style: 'concise' })
       }
-      onApply={(id) => applySuggestionMutation.mutate(id)}
+      onApply={(suggestionId) =>
+        selectedEssay && applySuggestionMutation.mutate({ essayId: selectedEssay.id, suggestionId })
+      }
       onReject={(id) => rejectSuggestionMutation.mutate(id)}
-      onRestore={(id) => restoreMutation.mutate(id)}
+      onRestore={(revisionId) =>
+        selectedEssay && restoreMutation.mutate({ essayId: selectedEssay.id, revisionId })
+      }
       t={t}
       fmt={fmt}
     />
