@@ -18,11 +18,11 @@ const envSchema = z.object({
   // --- Database (Required) ---
   DATABASE_URL: z
     .string()
-    .url()
     .startsWith(
       'postgresql://',
       'DATABASE_URL must be a PostgreSQL connection string',
-    ),
+    )
+    .url(),
 
   // --- JWT (Required) ---
   JWT_SECRET: z.string().min(16, 'JWT_SECRET must be at least 16 characters'),

@@ -62,7 +62,8 @@ export const routingPolicySchema = z
         (models) =>
           Object.keys(models).length > 0 && Object.keys(models).length <= 16,
       ),
-    routes: z.record(z.enum(MODEL_TASKS), routeSchema),
+    // The refinement below reports missing tasks using the stored policy contract.
+    routes: z.partialRecord(z.enum(MODEL_TASKS), routeSchema),
   })
   .strict()
   .superRefine((policy, ctx) => {
