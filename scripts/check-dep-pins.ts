@@ -39,7 +39,7 @@ const PINS: Record<string, Pin> = {
     allowedMajors: [3, 4],
     reason:
       'App + all runtime/test code is pinned to zod 3 via pnpm.overrides ("zod": "3.25.76"). ' +
-      'zod 4 is allowed ONLY as knip\'s isolated dev-tool dependency (override "knip>zod": "^4.1.11"). ' +
+      'zod 4 is allowed ONLY as knip\'s isolated dev-tool dependency (override "knip>zod": "4.6.6"). ' +
       'This split is deliberate and recorded in ADR-0021 — do NOT add a third zod major, and do ' +
       'NOT migrate the app to zod 4 without a new ADR.',
   },
