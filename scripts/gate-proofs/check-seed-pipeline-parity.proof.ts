@@ -68,7 +68,7 @@ export async function prove(): Promise<void> {
     MIGRATE,
     (s) =>
       s.replace(
-        'SEED_FAIL_HARD_LABELS=" testing-policy global-events competitions competition-data match-pools forum-communities "',
+        /SEED_FAIL_HARD_LABELS="[^"]*"/,
         'SEED_FAIL_HARD_LABELS=" testing-policy "'
       ),
     () => expectFired(runGate(GATE), 'SEED_FAIL_HARD_LABELS does not contain')

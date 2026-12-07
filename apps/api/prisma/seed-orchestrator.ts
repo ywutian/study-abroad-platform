@@ -39,6 +39,9 @@ const STEPS: Step[] = [
     // standalone scripts add zero new rows here (verified: 0 created on a fresh
     // re-run). 300 is NOT reachable from committed data without fabricating
     // schools, so the catalog stays at 240 — see verify-seed.ts School (US).
+    // The developer bootstrap also seeds the full deadline catalog. Production
+    // migrate.sh skips this main seed and applies only the rechecked Stanford
+    // and MIT dates through seed-deadlines-2026-2027.ts.
     name: 'Main seed — full unified US catalog (240 schools) + competitions / deadlines / teams',
     cmd: 'npx tsx prisma/seed.ts',
   },

@@ -22,8 +22,7 @@
 import { parseArgs } from 'node:util';
 import { PrismaClient } from '@prisma/client';
 
-const prisma = new PrismaClient();
-const CYCLE_YEAR = 2027; // fall-entry year for the 2026-2027 application cycle
+export const DEADLINE_SEED_ENTRY_YEAR = 2027;
 
 type Status = 'CONFIRMED' | 'TENTATIVE_BASED_ON_PRIOR_YEAR';
 
@@ -37,8 +36,7 @@ interface DeadlineRow {
   verifiedAt?: string;
 }
 
-export const DEADLINE_SEEDS_2026_2027: ReadonlyArray<DeadlineRow> = [
-  // ── CONFIRMED ─────────────────────────────────────────────────────────
+export const VERIFIED_FALL_2027_DEADLINES: readonly DeadlineRow[] = [
   {
     nameNorm: 'massachusetts institute of technology',
     status: 'CONFIRMED',
@@ -53,6 +51,11 @@ export const DEADLINE_SEEDS_2026_2027: ReadonlyArray<DeadlineRow> = [
     sourceUrl: 'https://admission.stanford.edu/apply/first-year/index.html',
     deadlines: { REA: '2026-11-01', RD: '2027-01-05' },
   },
+];
+
+export const DEADLINE_SEEDS_2026_2027: readonly DeadlineRow[] = [
+  ...VERIFIED_FALL_2027_DEADLINES,
+  // ── CONFIRMED ─────────────────────────────────────────────────────────
   {
     nameNorm: 'princeton university',
     status: 'CONFIRMED',
@@ -368,7 +371,7 @@ export const DEADLINE_SEEDS_2026_2027: ReadonlyArray<DeadlineRow> = [
 ];
 
 export async function seedDeadlines20262027(
-  prismaClient: Pick<PrismaClient, 'school' | 'schoolDeadline'> = prisma,
+  prismaClient: Pick<PrismaClient, 'school' | 'schoolDeadline'>,
   schoolNames?: readonly string[],
 ): Promise<{ upserted: number; notFound: string[] }> {
   let upserted = 0;
@@ -402,13 +405,13 @@ export async function seedDeadlines20262027(
         where: {
           schoolId_year_round: {
             schoolId: school.id,
-            year: CYCLE_YEAR,
+            year: DEADLINE_SEED_ENTRY_YEAR,
             round,
           },
         },
         create: {
           schoolId: school.id,
-          year: CYCLE_YEAR,
+          year: DEADLINE_SEED_ENTRY_YEAR,
           round,
           applicationDeadline: new Date(`${isoDate}T23:59:00Z`),
           source: sourceTag,
@@ -427,9 +430,9 @@ export async function seedDeadlines20262027(
   return { upserted, notFound };
 }
 
-async function main() {
+async function main(prisma: PrismaClient) {
   console.log(
-    `📅 Seeding SchoolDeadline rows for the ${CYCLE_YEAR - 1}-${CYCLE_YEAR} application cycle...\n`,
+    `📅 Seeding SchoolDeadline rows for the ${DEADLINE_SEED_ENTRY_YEAR - 1}-${DEADLINE_SEED_ENTRY_YEAR} application cycle...\n`,
   );
   const { values } = parseArgs({
     options: { school: { type: 'string', multiple: true } },
@@ -445,7 +448,7 @@ async function main() {
         }
         return result;
       })
-    : await seedDeadlines20262027();
+    : await seedDeadlines20262027(prisma);
   console.log(`✅ Upserted ${upserted} deadline row(s)`);
   if (notFound.length > 0) {
     console.warn(
@@ -456,7 +459,8 @@ async function main() {
 }
 
 if (require.main === module) {
-  main()
+  const prisma = new PrismaClient();
+  main(prisma)
     .catch((err) => {
       console.error('❌ Seed failed:', err);
       process.exitCode = 1;

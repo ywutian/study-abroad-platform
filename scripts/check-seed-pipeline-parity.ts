@@ -88,6 +88,7 @@ function checkFailHardLabels(): void {
     'competition-data',
     'match-pools',
     'forum-communities',
+    'verified-fall-2027-deadlines',
   ];
   const errors: string[] = [];
   if (!migrate.includes('SEED_FAIL_HARD_LABELS=')) {
