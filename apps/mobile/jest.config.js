@@ -8,7 +8,7 @@ module.exports = {
     // will try to match at each one, so we must list .pnpm as well as every
     // RN/Expo family package (using [^/]* suffixes to cover variants like
     // expo-modules-core, react-native-gesture-handler, etc.).
-    'node_modules/(?!(\\.pnpm|@?react-native[^/]*|@?expo[^/]*|@react-navigation[^/]*|@react-native-community[^/]*|react-navigation[^/]*|@unimodules|unimodules|native-base|@tanstack[^/]*|@sentry[^/]*|i18next|react-i18next|zustand|socket\\.io[^/]*|engine\\.io[^/]*|@study-abroad[^/]*)/)',
+    'node_modules/(?!(\\.pnpm|@?react-native[^/]*|@?expo[^/]*|@react-navigation[^/]*|@react-native-community[^/]*|react-navigation[^/]*|@unimodules|unimodules|native-base|@tanstack[^/]*|@sentry[^/]*|i18next|react-i18next|zustand|socket\\.io[^/]*|engine\\.io[^/]*|decode-uri-component|@study-abroad[^/]*)/)',
   ],
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/src/$1',
