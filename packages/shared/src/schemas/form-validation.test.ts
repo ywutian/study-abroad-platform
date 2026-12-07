@@ -8,7 +8,9 @@ const t = (key: string) => key;
 describe('form validation', () => {
   it('keeps essay limits and required-field messages', () => {
     const essay = createEssaySchema(t);
-    expect(essay.safeParse({ title: 'A'.repeat(200), content: 'x'.repeat(50_000) }).success).toBe(true);
+    expect(essay.safeParse({ title: 'A'.repeat(200), content: 'x'.repeat(50_000) }).success).toBe(
+      true
+    );
     expect(essay.safeParse({ title: 'A'.repeat(201), content: 'x' }).success).toBe(false);
     expect(essay.safeParse({ title: 'A', content: 'x'.repeat(50_001) }).success).toBe(false);
     expect(essay.safeParse({ title: '', content: '' }).error?.issues).toMatchObject([
@@ -21,7 +23,9 @@ describe('form validation', () => {
     const submission = createSubmitCaseSchema(t);
     const data = { year: '2027', result: 'ADMITTED' };
     expect(submission.parse(data).visibility).toBe('ANONYMOUS');
-    expect(submission.parse({ ...data, visibility: 'VERIFIED_ONLY' }).visibility).toBe('VERIFIED_ONLY');
+    expect(submission.parse({ ...data, visibility: 'VERIFIED_ONLY' }).visibility).toBe(
+      'VERIFIED_ONLY'
+    );
     expect(submission.safeParse({ ...data, visibility: 'PUBLIC' }).success).toBe(false);
   });
 

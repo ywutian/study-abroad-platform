@@ -33,7 +33,6 @@ const nextConfig: NextConfig = {
     ],
   },
   experimental: {
-    viewTransition: true,
     // 优化大型包的 barrel exports，显著减少编译和打包时间
     optimizePackageImports: [
       'lucide-react',

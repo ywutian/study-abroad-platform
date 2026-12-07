@@ -44,7 +44,7 @@ The application runtime, CI and container use Node 24 with pnpm 10.22.0.
 - the region comes from `${{ secrets.GCP_REGION }}` — **never a hardcoded region**.
 - production chat uses its dedicated canonical endpoint/model/transport/secret as
   an atomic set; staging retains its original configuration. Production embedding
-  retains its independent official endpoint and `openai-platform-api-key:2` binding.
+  retains its independent official endpoint and `openai-platform-api-key:3` binding.
 - the production image digest is attested and verified against the source commit
   and signer workflow before both migration and Cloud Run deployment.
 
@@ -267,7 +267,7 @@ upstream's actual generation or billed token usage. The default `upstream` mode
 keeps hard token parameters for compatible providers.
 
 Embedding retains its independent official endpoint and
-`openai-platform-api-key:2`; subscription OAuth tokens cannot serve embeddings.
+`openai-platform-api-key:3`; subscription OAuth tokens cannot serve embeddings.
 Use the same probe with `--live --embedding-only` to check that independent
 contract. Staging and preview retain their existing configuration.
 

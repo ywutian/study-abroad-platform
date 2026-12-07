@@ -145,6 +145,7 @@ describe('dedicated chat boundary', () => {
             parameters: {
               type: 'object',
               properties: { value: { type: 'string' } },
+              required: ['value'],
             },
           },
         ],
