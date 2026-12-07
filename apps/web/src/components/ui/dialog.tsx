@@ -72,13 +72,13 @@ function DialogContent({
         {...props}
       >
         {/* Fallback hidden title for accessibility when no DialogTitle is provided */}
-        {!hasDialogTitle(children) && (
+        {!hasDialogPart(children, DialogTitle, 'dialog-title') && (
           <VisuallyHidden.Root asChild>
             {/* @i18n-skip a11y fallback, announced by screen readers only */}
             <DialogPrimitive.Title>Dialog</DialogPrimitive.Title>
           </VisuallyHidden.Root>
         )}
-        {!hasDialogDescription(children) && (
+        {!hasDialogPart(children, DialogDescription, 'dialog-description') && (
           <VisuallyHidden.Root asChild>
             {/* @i18n-skip a11y fallback, announced by screen readers only */}
             <DialogPrimitive.Description>Dialog content</DialogPrimitive.Description>
@@ -99,57 +99,21 @@ function DialogContent({
   );
 }
 
-/**
- * Check if children already contain a DialogTitle (data-slot="dialog-title")
- * to avoid duplicating the title for accessibility.
- */
-function hasDialogTitle(children: React.ReactNode): boolean {
-  let found = false;
-  React.Children.forEach(children, (child) => {
-    if (!React.isValidElement(child)) return;
-    if ((child.props as Record<string, unknown>)?.['data-slot'] === 'dialog-title') {
-      found = true;
+function hasDialogPart(
+  children: React.ReactNode,
+  component: typeof DialogTitle | typeof DialogDescription,
+  slot: 'dialog-title' | 'dialog-description'
+): boolean {
+  return React.Children.toArray(children).some((child) => {
+    if (!React.isValidElement<{ children?: React.ReactNode; 'data-slot'?: string }>(child)) {
+      return false;
     }
-    // Also check inside DialogHeader
-    if ((child.props as Record<string, unknown>)?.['data-slot'] === 'dialog-header') {
-      const headerChildren = (child.props as { children?: React.ReactNode })?.children;
-      if (headerChildren) {
-        React.Children.forEach(headerChildren, (headerChild) => {
-          if (
-            React.isValidElement(headerChild) &&
-            (headerChild.props as Record<string, unknown>)?.['data-slot'] === 'dialog-title'
-          ) {
-            found = true;
-          }
-        });
-      }
-    }
+    if (child.type === component || child.props['data-slot'] === slot) return true;
+    return (
+      (child.type === DialogHeader || child.props['data-slot'] === 'dialog-header') &&
+      hasDialogPart(child.props.children, component, slot)
+    );
   });
-  return found;
-}
-
-function hasDialogDescription(children: React.ReactNode): boolean {
-  let found = false;
-  React.Children.forEach(children, (child) => {
-    if (!React.isValidElement(child)) return;
-    if ((child.props as Record<string, unknown>)?.['data-slot'] === 'dialog-description') {
-      found = true;
-    }
-    if ((child.props as Record<string, unknown>)?.['data-slot'] === 'dialog-header') {
-      const headerChildren = (child.props as { children?: React.ReactNode })?.children;
-      if (headerChildren) {
-        React.Children.forEach(headerChildren, (headerChild) => {
-          if (
-            React.isValidElement(headerChild) &&
-            (headerChild.props as Record<string, unknown>)?.['data-slot'] === 'dialog-description'
-          ) {
-            found = true;
-          }
-        });
-      }
-    }
-  });
-  return found;
 }
 
 function DialogHeader({ className, ...props }: React.ComponentProps<'div'>) {

@@ -1,4 +1,7 @@
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import { expect, type Page, type Response as BrowserResponse } from '@playwright/test';
+import { unwrapAcceptancePayload } from '../apps/api/scripts/ai-agent-harness-acceptance-support';
 import {
   authRoutes,
   essayAiRoutes,
@@ -53,6 +56,117 @@ export function apiPath(url: string): string | undefined {
 export function isResponse(path: string, method: string) {
   return (response: BrowserResponse) =>
     apiPath(response.url()) === path && response.request().method() === method;
+}
+
+function createEssayForm(page: Page) {
+  return page.getByRole('dialog').filter({
+    has: page.getByRole('heading', { name: 'Create Essay', exact: true }),
+  });
+}
+
+export function essayEditor(page: Page) {
+  return page.getByPlaceholder('Start writing...', { exact: true }).filter({ visible: true });
+}
+
+async function finishEssayFormTour(page: Page) {
+  const guide = page.locator('.driver-popover');
+  await wait(guide).toBeVisible();
+  const advance = guide.locator('.driver-popover-next-btn');
+  for (const label of ['Next', 'Done']) {
+    await wait(advance).toHaveText(label);
+    await advance.click();
+  }
+  await wait(guide).toBeHidden();
+}
+
+export async function fillEssayForm(
+  page: Page,
+  report: ReturnType<typeof createSmokeReport>,
+  title: string,
+  content: string
+) {
+  report.failedSubstep = 'open_essay_form';
+  await page.locator('[data-tour="essay-new"]').click();
+  const form = createEssayForm(page);
+  report.failedSubstep = 'show_essay_form';
+  await wait(form).toBeVisible();
+  // The acceptance run begins in a fresh browser profile, so the first form starts a tour.
+  if (!report.essayFormTourCompleted) {
+    report.failedSubstep = 'finish_essay_form_tour';
+    await finishEssayFormTour(page);
+    report.essayFormTourCompleted = true;
+  }
+  report.failedSubstep = 'fill_essay_title';
+  await form.getByPlaceholder('Enter essay title').fill(title);
+  report.failedSubstep = 'fill_essay_content';
+  await form.getByPlaceholder('Start writing...').fill(content);
+  return form;
+}
+
+export async function createEssay(
+  page: Page,
+  report: ReturnType<typeof createSmokeReport>,
+  title: string,
+  content: string
+) {
+  const form = await fillEssayForm(page, report, title, content);
+  report.failedSubstep = 'create_essay_request';
+  const [response] = await Promise.all([
+    page.waitForResponse(isResponse(profileRoutes.essays(), 'POST')),
+    form.getByRole('button', { name: 'Save', exact: true }).click(),
+  ]);
+  report.lastHttpStatus = response.status();
+  report.failedSubstep = 'create_essay_response';
+  check(response.ok());
+  const created = record(unwrapAcceptancePayload(await response.json()));
+  check(created.title === title && created.content === content);
+  const essayId = id(created.id);
+  report.failedSubstep = 'create_essay_readback';
+  await wait(form).toBeHidden();
+  await wait(essayEditor(page)).toHaveValue(content);
+  report.failedSubstep = null;
+  return essayId;
+}
+
+export async function captureEssayFailure(
+  page: Page | undefined,
+  evidenceDir: string,
+  report: ReturnType<typeof createSmokeReport>
+) {
+  if (!page || page.url() !== `${webOrigin}/en/essays`) return;
+  const dialog = createEssayForm(page);
+  const target = (await dialog.isVisible()) ? dialog : page.locator('main').first();
+  if (!(await target.isVisible())) return;
+
+  const filename = 'essay-failure.png';
+  await mkdir(evidenceDir, { recursive: true });
+  await target.screenshot({
+    path: join(evidenceDir, filename),
+    animations: 'disabled',
+    mask: [page.locator('header, [data-sonner-toaster], [data-tour="user-menu"]')],
+    timeout: 5000,
+  });
+  report.screenshots.push(filename);
+}
+
+export function observeReact185(page: Page, report: ReturnType<typeof createSmokeReport>) {
+  const observe = (message: string) => {
+    if (/Minified React error #185|Maximum update depth exceeded/i.test(message)) {
+      report.react185 = true;
+    }
+  };
+  page.on('pageerror', (error) => observe(error.message));
+  page.on('console', (message) => {
+    if (message.type() === 'error') observe(message.text());
+  });
+}
+
+export function chatDisplayPrefix(answer: string) {
+  return answer
+    .replace(/[*_`~]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 24);
 }
 
 export function observeChat(page: Page) {
@@ -144,6 +258,10 @@ export function createSmokeReport() {
     startedAt: new Date().toISOString(),
     stages: [] as string[],
     failedStage: null as string | null,
+    failedSubstep: null as string | null,
+    react185: false,
+    essayFormTourCompleted: false,
+    registrationHttpStatus: null as number | null,
     lastHttpStatus: null as number | null,
     aiRequests: 0,
     saveRequests: 0,
