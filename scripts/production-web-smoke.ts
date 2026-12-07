@@ -29,21 +29,26 @@ import {
   id,
   apiPath,
   isResponse,
-  observeChat,
-  chatDisplayPrefix,
+  submitFixtureLogin,
+  submitFixtureLogout,
+  verifyProtectedLogout,
+  verifyOrdinaryChat,
   createSmokeReport,
   createScreenshotWriter,
   createEssay,
   essayEditor,
-  captureEssayFailure,
+  captureStageFailure,
   observeReact185,
 } from './production-web-smoke-support';
 
 async function main() {
   const webBase = process.env.LUMNI_SMOKE_WEB_BASE ?? webOrigin;
   const apiBase = process.env.LUMNI_SMOKE_API_BASE ?? apiBases[0];
+  const commandLine = process.argv.slice(2).join(' ');
+  const chatAndCore = commandLine === '--production --chat-and-core';
+  const logoutOnly = commandLine === '--production --logout-only';
   if (
-    process.argv.slice(2).join(' ') !== '--production' ||
+    (commandLine !== '--production' && !chatAndCore && !logoutOnly) ||
     webBase !== webOrigin ||
     !apiBases.some((candidate) => candidate === apiBase)
   ) {
@@ -65,7 +70,11 @@ async function main() {
   const secondDraft = 'I kept a notebook of the birds I noticed on walks near our neighborhood.';
   const credentials = { email, password };
   const evidenceDir = join(process.cwd(), 'e2e-report', 'production-web-smoke');
-  const report = createSmokeReport();
+  const report = createSmokeReport(
+    logoutOnly ? 'logout_only' : chatAndCore ? 'chat_and_core' : 'full'
+  );
+  const expectedAiRequests = logoutOnly ? 0 : chatAndCore ? 1 : 3;
+  const maxAiRequests = logoutOnly ? 0 : chatAndCore ? 1 : 4;
   const screenshot = createScreenshotWriter(evidenceDir, report);
   let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
   let evidencePage: Page | undefined;
@@ -160,7 +169,8 @@ async function main() {
       // Third-party telemetry is outside the fixture; never forward its writes.
       if (url.origin !== webOrigin && !apiOrigins.includes(url.origin)) return route.abort();
       if (method === 'POST' && path && aiPaths.includes(path)) {
-        if (path === permittedAiPath && report.aiRequests < 4) {
+        const aiAllowed = path === permittedAiPath && (!chatAndCore || path === chatPath);
+        if (aiAllowed && report.aiRequests < maxAiRequests) {
           permittedAiPath = undefined;
           report.aiRequests++;
           return route.continue();
@@ -183,26 +193,36 @@ async function main() {
       await page.goto(`${webBase}/en${path}`, { waitUntil: 'domcontentloaded' });
       check(new URL(page.url()).origin === webOrigin);
     };
-    const login = async () => {
-      await goto('/login?callbackUrl=/en/essays');
-      await page.locator('input[name="email"]').fill(email);
-      await page.locator('input[name="password"]').fill(password);
-      const [response] = await Promise.all([
-        page.waitForResponse(isResponse(authRoutes.login(), 'POST')),
-        page.locator('form button[type="submit"]').click(),
-      ]);
-      report.lastHttpStatus = response.status();
-      captureSession(await payload(response));
-      await wait(page).toHaveURL(`${webBase}/en/essays`);
+    const runChatStage = async () => {
+      stage = 'ordinary_ai_chat';
+      report.failedSubstep = 'chat_open_workspace';
+      await goto('/ai');
+      const reply = await verifyOrdinaryChat(page, report, (click) => runAi(page, chatPath, click));
+      await screenshot(reply, 'chat-reply.png');
+      report.failedSubstep = null;
+      report.stages.push(stage);
     };
-    const logout = async () => {
-      await page.getByRole('button', { name: 'User menu', exact: true }).click();
-      const [response] = await Promise.all([
-        page.waitForResponse(isResponse(authRoutes.logout(), 'POST')),
-        page.getByRole('menuitem', { name: 'Logout', exact: true }).click(),
-      ]);
-      report.lastHttpStatus = response.status();
-      check(response.ok());
+    const login = async () => {
+      report.failedSubstep = 'login_open_page';
+      await goto('/login?callbackUrl=/en/essays');
+      const response = await submitFixtureLogin(page, report, credentials);
+      captureSession(await payload(response));
+      report.failedSubstep = 'login_wait_redirect';
+      await wait(page).toHaveURL(`${webBase}/en/essays`);
+      report.failedSubstep = null;
+    };
+    const logout = () =>
+      submitFixtureLogout(page, report, () =>
+        page.waitForResponse(isResponse(authRoutes.logout(), 'POST'))
+      );
+    const finishLogout = async () => {
+      stage = 'logout';
+      await logout();
+      await verifyProtectedLogout(page, report, () => goto('/essays'));
+      check(report.aiRequests === expectedAiRequests && !browserGuardRejected && !report.react185);
+      report.cleanup.standardLogout = true;
+      report.failedSubstep = null;
+      report.stages.push(stage);
     };
     const editor = () => essayEditor(page);
     const selectEssay = (title: string) =>
@@ -222,8 +242,14 @@ async function main() {
     stage = 'login';
     await login();
     report.stages.push(stage);
+    if (logoutOnly) {
+      await finishLogout();
+      return;
+    }
 
+    if (chatAndCore) await runChatStage();
     stage = 'essay_autosave';
+    if (chatAndCore) await goto('/essays');
     const firstEssayId = await createEssay(page, report, titles[0], firstDraft);
     for (const text of nextDrafts) {
       report.failedSubstep = `essay_autosave_${report.saveRequests + 1}`;
@@ -239,69 +265,50 @@ async function main() {
     report.failedSubstep = null;
     report.stages.push(stage);
 
-    stage = 'essay_review';
-    const review = record(
-      await payload(
-        await runAi(page, essayAiRoutes.review(), () =>
-          page.getByRole('button', { name: 'AI Review', exact: true }).click()
+    if (!chatAndCore) {
+      stage = 'essay_review';
+      const review = record(
+        await payload(
+          await runAi(page, essayAiRoutes.review(), () =>
+            page.getByRole('button', { name: 'AI Review', exact: true }).click()
+          )
         )
-      )
-    );
-    check(
-      typeof review.overallScore === 'number' &&
-        review.overallScore >= 0 &&
-        review.overallScore <= 10
-    );
-    check(typeof review.verdict === 'string' && review.verdict.trim().length > 0);
-    await page.getByRole('tab', { name: 'Review', exact: true }).click();
-    const reviewPanel = page.getByRole('tabpanel', { name: 'Review' });
-    await wait(reviewPanel.getByText(`${review.overallScore}/10`, { exact: true })).toBeVisible();
-    await screenshot(reviewPanel, 'essay-review.png');
-    report.stages.push(stage);
-
-    stage = 'essay_suggestions';
-    const edits = record(
-      await payload(
-        await runAi(page, essayAiRoutes.suggestEdits(), () =>
-          page
-            .getByRole('button', { name: 'Suggest edits', exact: true })
-            .filter({ visible: true })
-            .first()
-            .click()
-        )
-      )
-    );
-    check(Array.isArray(edits.suggestions) && edits.suggestions.length > 0);
-    const proposed = record(edits.suggestions[0]).replacementText;
-    check(typeof proposed === 'string' && proposed.trim().length > 0);
-    await page.getByRole('tab', { name: 'Suggestions', exact: true }).click();
-    await wait(page.getByText(proposed, { exact: true })).toBeVisible();
-    report.stages.push(stage);
-
-    stage = 'ordinary_ai_chat';
-    await goto('/ai');
-    await page
-      .getByPlaceholder('Type your question...', { exact: true })
-      .fill(
-        'In one short plain-text sentence, explain how an application calendar helps a student. Do not use tools or change any data.'
       );
-    const observation = await observeChat(page);
-    const stream = await runAi(page, chatPath, () =>
-      page.getByRole('button', { name: 'Send message', exact: true }).click()
-    );
-    check((stream.headers()['content-type'] ?? '').includes('text/event-stream'));
-    await page.waitForFunction((result) => result.finished, observation, { timeout: 120_000 });
-    const { done, forbidden, answer } = await observation.jsonValue();
-    await observation.dispose();
-    const displayPrefix = chatDisplayPrefix(answer);
-    check(done && !forbidden && displayPrefix.length >= 12);
-    await wait(page.locator('.prose:visible').last()).toContainText(displayPrefix);
-    await wait(page.getByRole('button', { name: 'Stop generating' })).toBeHidden();
-    check(report.aiRequests === 3 && !browserGuardRejected);
-    report.stages.push(stage);
+      check(
+        typeof review.overallScore === 'number' &&
+          review.overallScore >= 0 &&
+          review.overallScore <= 10
+      );
+      check(typeof review.verdict === 'string' && review.verdict.trim().length > 0);
+      await page.getByRole('tab', { name: 'Review', exact: true }).click();
+      const reviewPanel = page.getByRole('tabpanel', { name: 'Review' });
+      await wait(reviewPanel.getByText(`${review.overallScore}/10`, { exact: true })).toBeVisible();
+      await screenshot(reviewPanel, 'essay-review.png');
+      report.stages.push(stage);
+
+      stage = 'essay_suggestions';
+      const edits = record(
+        await payload(
+          await runAi(page, essayAiRoutes.suggestEdits(), () =>
+            page
+              .getByRole('button', { name: 'Suggest edits', exact: true })
+              .filter({ visible: true })
+              .first()
+              .click()
+          )
+        )
+      );
+      check(Array.isArray(edits.suggestions) && edits.suggestions.length > 0);
+      const proposed = record(edits.suggestions[0]).replacementText;
+      check(typeof proposed === 'string' && proposed.trim().length > 0);
+      await page.getByRole('tab', { name: 'Suggestions', exact: true }).click();
+      await wait(page.getByText(proposed, { exact: true })).toBeVisible();
+      report.stages.push(stage);
+      await runChatStage();
+    }
 
     stage = 'essay_persistence';
-    await goto('/essays');
+    if (!chatAndCore) await goto('/essays');
     report.failedSubstep = 'essay_refresh_readback';
     await page.reload({ waitUntil: 'domcontentloaded' });
     await selectEssay(titles[0]);
@@ -371,18 +378,10 @@ async function main() {
     check((await list(schoolListRoutes.list())).some((item) => item.schoolId === savedSchoolId));
     report.stages.push(stage);
 
-    stage = 'logout';
-    await logout();
-    await goto('/essays');
-    await wait(page).toHaveURL(/\/en\/login(?:\?|$)/);
-    check(!browserGuardRejected && !report.react185);
-    report.cleanup.standardLogout = true;
-    report.stages.push(stage);
-  } catch {
+    await finishLogout();
+  } catch (error) {
     report.failedStage = browserTimedOut ? 'browser_timeout' : stage;
-    if (stage.startsWith('essay_') || stage === 'second_essay') {
-      await captureEssayFailure(evidencePage, evidenceDir, report).catch(() => {});
-    }
+    await captureStageFailure(evidencePage, evidenceDir, report, stage, error).catch(() => {});
   } finally {
     clearTimeout(browserDeadline);
     try {

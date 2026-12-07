@@ -1,3 +1,4 @@
+import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server.js';
 import { describe, expect, it, vi } from 'vitest';
 
 // proxy.ts only needs these at request time; mocking them lets us import the
@@ -18,13 +19,7 @@ import { config } from './proxy';
  * profiles worked. Redirected robots.txt/sitemap.xml also hid the site from
  * crawlers. If one of the "must NOT match" cases below starts matching, that
  * incident comes back.
- *
- * The matcher string `/((?!…).*)` is itself a valid regex — Next.js compiles
- * it via path-to-regexp, but anchoring it directly reproduces the same
- * match/no-match decisions for these literal paths.
  */
-const matcher = new RegExp(`^${config.matcher[0]}$`);
-
 describe('proxy config.matcher', () => {
   it.each([
     '/sw.js',
@@ -45,8 +40,12 @@ describe('proxy config.matcher', () => {
     // with undefined --ds-* variables. Only the pathname is listed — Next
     // matches on pathname, so the `?v=<hash>` the layout appends is irrelevant.
     '/theme.css',
+    '/fonts/inter-normal-cyrillic.woff2',
+    '/fonts/newsreader-italic-latin.woff2?version=1',
+    '/fonts/inter-ofl.txt',
+    '/fonts/newsreader-ofl.txt',
   ])('does NOT match %s (served without locale redirect)', (path) => {
-    expect(matcher.test(path)).toBe(false);
+    expect(unstable_doesMiddlewareMatch({ config, url: path })).toBe(false);
   });
 
   it.each([
@@ -57,7 +56,10 @@ describe('proxy config.matcher', () => {
     '/login',
     '/zh/admin/users',
     '/en/prediction',
+    '/fonts/other/private',
+    '/fonts/other/private.woff2',
+    '/fonts/private.txt',
   ])('still matches %s (locale + CSP middleware must run)', (path) => {
-    expect(matcher.test(path)).toBe(true);
+    expect(unstable_doesMiddlewareMatch({ config, url: path })).toBe(true);
   });
 });

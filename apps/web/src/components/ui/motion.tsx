@@ -104,14 +104,7 @@ export function FadeInView({
     none: fadeIn,
   };
 
-  if (prefersReducedMotion) {
-    return (
-      <div ref={ref} className={className}>
-        {children}
-      </div>
-    );
-  }
-
+  // Keep the initial styles and content node consistent through hydration.
   return (
     <motion.div
       ref={ref}
@@ -121,6 +114,10 @@ export function FadeInView({
       transition={{ ...transitions.springGentle, delay }}
       className={className}
       {...props}
+      {...(prefersReducedMotion && {
+        animate: { opacity: 1, x: 0, y: 0 },
+        transition: { duration: 0 },
+      })}
     >
       {children}
     </motion.div>

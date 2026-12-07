@@ -141,7 +141,8 @@ export const config = {
   // palette sheet, app/theme.css/route.ts) is a root-level static asset, and a
   // 307 to `/{locale}/theme.css` would 404 it — every non-featured palette
   // would render with undefined `--ds-*`.
+  // The self-hosted font files and their licenses also live at root public paths.
   matcher: [
-    '/((?!api|_next/static|_next/image|\\.well-known|favicon.ico|sw\\.js|workbox-.*\\.js|manifest\\.json|robots\\.txt|sitemap.*\\.xml|.*\\.(?:css|svg|png|jpg|jpeg|gif|webp|ico)$).*)',
+    '/((?!api|_next/static|_next/image|\\.well-known|favicon.ico|sw\\.js|workbox-.*\\.js|manifest\\.json|robots\\.txt|sitemap.*\\.xml|fonts/(?:[^/]+\\.woff2|(?:inter|newsreader)-ofl\\.txt)$|.*\\.(?:css|svg|png|jpg|jpeg|gif|webp|ico)$).*)',
   ],
 };
