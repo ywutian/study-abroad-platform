@@ -1,14 +1,36 @@
 #!/bin/sh
 set -e
 
+PRISMA=./node_modules/.bin/prisma
+if [ ! -x "$PRISMA" ]; then
+  echo "ERROR: Local Prisma CLI missing. Install the pinned dependencies before migrating." >&2
+  exit 1
+fi
+
+# Require the compiled assertion in the image before making database changes.
+# Developers with installed dependencies can run the source locally.
+assertion=./prisma/check-seed-result-assertions.js
+assertion_runner=node
+if [ ! -f "$assertion" ]; then
+  if [ "${NODE_ENV:-}" != production ] &&
+    [ -x ./node_modules/.bin/tsx ] &&
+    [ -f ./prisma/check-seed-result-assertions.ts ]; then
+    assertion=./prisma/check-seed-result-assertions.ts
+    assertion_runner=./node_modules/.bin/tsx
+  else
+    echo "ERROR: $assertion missing. Add it to the Dockerfile tsc compile list." >&2
+    exit 42
+  fi
+fi
+
 echo "=== Prisma Migrate Deploy ==="
 echo "Timestamp: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
 # Show current migration status (informational, non-blocking)
-npx prisma migrate status --schema=./prisma/schema.prisma 2>&1 || true
+"$PRISMA" migrate status --schema=./prisma/schema.prisma 2>&1 || true
 
 # Apply pending migrations (exits non-zero on failure)
-npx prisma migrate deploy --schema=./prisma/schema.prisma
+"$PRISMA" migrate deploy --schema=./prisma/schema.prisma
 
 echo "=== Migration Complete ==="
 
@@ -197,16 +219,5 @@ echo "=== All Seed Steps Complete ==="
 # — GlobalEvent future dates, official ForumCommunity, match-pool entries,
 # CompetitionEdition, testingPolicy REQUIRED — same exit 42 on a miss.
 #
-# The compiled .js is produced by the Dockerfile tsc pass 2. Local runs that
-# only have the .ts (no image build) fall back to tsx.
-# ----------------------------------------------------------------------------
 echo "=== Sanity check: seed result assertions ==="
-if [ -f ./prisma/check-seed-result-assertions.js ]; then
-  node ./prisma/check-seed-result-assertions.js --db
-elif [ -f ./prisma/check-seed-result-assertions.ts ]; then
-  npx tsx ./prisma/check-seed-result-assertions.ts --db
-else
-  echo "ERROR: prisma/check-seed-result-assertions.js missing from the image."
-  echo "       Add it to the Dockerfile tsc compile list."
-  exit 42
-fi
+"$assertion_runner" "$assertion" --db
