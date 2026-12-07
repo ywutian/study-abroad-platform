@@ -1,4 +1,5 @@
 import { ConfigService } from '@nestjs/config';
+import { getTools, ToolName } from '../config/tools.config';
 import { OpenAIProvider } from './openai.provider';
 import {
   LLMChatRequest,
@@ -138,7 +139,11 @@ describe('Routed OpenAI transport', () => {
         {
           name: 'read_school',
           description: 'Synthetic',
-          parameters: { type: 'object', properties: {}, required: [] },
+          parameters: {
+            type: 'object',
+            properties: { id: { type: 'string' } },
+            required: ['id'],
+          },
         },
       ],
     });
@@ -146,6 +151,51 @@ describe('Routed OpenAI transport', () => {
       { id: 'tool_1', name: 'read_school', arguments: { id: 'SYNTHETIC' } },
     ]);
   });
+  it.each([
+    ['missing task', [{ agent: 'essay' }]],
+    ['incorrect task type', [{ agent: 'essay', task: 42 }]],
+    ['unsupported agent', [{ agent: 'unknown', task: 'Review draft' }]],
+    [
+      'invalid second call',
+      [{ agent: 'essay', task: 'Review draft' }, { agent: 'school' }],
+    ],
+  ] as const)(
+    'withholds the whole delegation batch for %s',
+    async (_case, argumentsList) => {
+      const tail = events(true).slice(-3);
+      fetchMock.mockResolvedValue(
+        response([
+          payload({
+            tool_calls: argumentsList.map((args, index) => ({
+              index,
+              id: `call_${index}`,
+              type: 'function',
+              function: {
+                name: ToolName.DELEGATE_TO_AGENT,
+                arguments: JSON.stringify(args),
+              },
+            })),
+          }),
+          ...tail,
+        ]),
+      );
+      const emitted: LLMStreamChunk[] = [];
+      const consume = async () => {
+        for await (const chunk of provider.chatStream({
+          ...request,
+          tools: getTools([ToolName.DELEGATE_TO_AGENT]),
+        }))
+          emitted.push(chunk);
+      };
+      const failure: unknown = await consume().catch((error: unknown) => error);
+      expect(emitted).toEqual([]);
+      expect(failure).toMatchObject({
+        code: LLMErrorCode.INVALID_RESPONSE,
+        retryable: false,
+      });
+    },
+  );
+
   it.each([undefined, 'gpt-5.5'])(
     'blocks absent or swapped model %s before streaming content',
     async (model) => {
@@ -260,6 +310,87 @@ describe('Routed OpenAI transport', () => {
     });
     await expect(provider.chat(request)).rejects.not.toMatchObject({
       message: expect.stringContaining('PRIVATE_DETAIL_XYZ'),
+    });
+  });
+
+  it('does not deliver a buffered tool call after the deadline during a consumer pause', async () => {
+    jest.useFakeTimers();
+    fetchMock.mockResolvedValue(
+      response([payload({ content: 'Before deadline' }), ...events(true)]),
+    );
+    const iterator = provider.chatStream({
+      ...request,
+      timeoutMs: 10,
+      tools: [
+        {
+          name: 'read_school',
+          description: 'Read a school',
+          parameters: { type: 'object', properties: {}, required: [] },
+        },
+      ],
+    });
+    try {
+      await expect(iterator.next()).resolves.toMatchObject({
+        value: { type: 'content', content: 'Before deadline' },
+      });
+      await jest.advanceTimersByTimeAsync(11);
+
+      await expect(iterator.next()).rejects.toMatchObject({
+        code: LLMErrorCode.NETWORK_ERROR,
+        streamFailure: { reason: 'deadline' },
+      });
+    } finally {
+      await iterator.return(undefined);
+    }
+  });
+
+  it('preserves an upstream status without waiting past the deadline for an error hint', async () => {
+    jest.useFakeTimers();
+    fetchMock.mockResolvedValue(
+      new Response(new ReadableStream({}), { status: 401 }),
+    );
+
+    let failure: unknown;
+    const pending = provider
+      .chat({ ...request, timeoutMs: 10 })
+      .catch((error: unknown) => {
+        failure = error;
+      });
+    try {
+      await jest.advanceTimersByTimeAsync(11);
+      expect(failure).toMatchObject({
+        code: LLMErrorCode.AUTHENTICATION,
+        httpStatus: 401,
+        retryable: false,
+      });
+    } finally {
+      await jest.advanceTimersByTimeAsync(250);
+      await pending;
+    }
+  });
+
+  it('ignores an error hint past the bounded prefix of a single chunk', async () => {
+    fetchMock.mockResolvedValue(
+      new Response('x'.repeat(2048) + 'insufficient_quota', { status: 429 }),
+    );
+
+    await expect(provider.chat(request)).rejects.toMatchObject({
+      code: LLMErrorCode.RATE_LIMIT,
+      message: 'Routed OpenAI RATE_LIMIT (HTTP 429)',
+    });
+  });
+
+  it('keeps reasoning effort under routed policy control', async () => {
+    fetchMock.mockResolvedValue(response(events()));
+    await provider.chat({
+      ...request,
+      reasoningEffort: 'none',
+      providerOptions: { reasoning_effort: 'high' },
+    });
+
+    const init = fetchMock.mock.calls[0][1] as RequestInit;
+    expect(JSON.parse(init.body as string)).toMatchObject({
+      reasoning_effort: 'none',
     });
   });
 

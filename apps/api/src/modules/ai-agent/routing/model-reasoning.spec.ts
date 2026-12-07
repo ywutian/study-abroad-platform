@@ -24,6 +24,10 @@ describe('Frozen reasoning and execution policy', () => {
         ),
       ),
     );
+    // Stable identity of the archived local-stable-20260826 configuration.
+    expect(routingHash(policy)).toBe(
+      '0eb1f6e613691f0eb874551cdd70c35b8ac6fff63aae221789657bc3a4df5cea',
+    );
     expect(Object.keys(policy.models)).toEqual(['gpt-5.4', 'gpt-5.5']);
     expect(policy.routes['analysis.school']!.execution).toBe('single');
     expect(

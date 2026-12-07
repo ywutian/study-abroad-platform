@@ -1,4 +1,8 @@
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import {
+  MCP_TOOL_INPUT_SCHEMA,
   getMcpAuthErrorMessage,
   normalizeMcpArguments,
   serializeMcpToolContent,
@@ -6,6 +10,35 @@ import {
 import { ModerationAction } from './modules/ai-agent/security/content-moderation.service';
 
 describe('mcp-server helpers', () => {
+  it('passes top-level arguments through SDK validation and dispatch', async () => {
+    const server = new McpServer({ name: 'school-tools', version: '1' });
+    const client = new Client({ name: 'test-client', version: '1' });
+    const [clientTransport, serverTransport] =
+      InMemoryTransport.createLinkedPair();
+    const receive = jest.fn();
+    server.registerTool(
+      'search_schools',
+      { inputSchema: MCP_TOOL_INPUT_SCHEMA },
+      (args) => {
+        receive(normalizeMcpArguments(args));
+        return { content: [{ type: 'text', text: 'OK' }] };
+      },
+    );
+    try {
+      await server.connect(serverTransport);
+      await client.connect(clientTransport);
+      const result = await client.callTool({
+        name: 'search_schools',
+        arguments: { query: 'MIT', limit: 5 },
+      });
+      expect(result.content).toEqual([{ type: 'text', text: 'OK' }]);
+      expect(receive).toHaveBeenCalledWith({ query: 'MIT', limit: 5 });
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+
   it('normalizes undefined arguments to an empty object', () => {
     expect(normalizeMcpArguments(undefined)).toEqual({});
   });

@@ -1,3 +1,5 @@
+import type { JsonSchemaType } from '@modelcontextprotocol/sdk/validation';
+import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv';
 import {
   LLMChatRequest,
   LLMChatResponse,
@@ -31,22 +33,29 @@ export function routedError(
   );
 }
 
+function deadlineError(): LLMProviderError {
+  return routedError(LLMErrorCode.NETWORK_ERROR, true);
+}
+
+function assertBeforeDeadline(signal: AbortSignal, deadline: number): void {
+  if (signal.aborted || Date.now() >= deadline) throw deadlineError();
+}
+
 /** Abort is best-effort at the transport layer; don't rely on it settling I/O. */
 async function beforeDeadline<T>(
   operation: () => Promise<T>,
   signal: AbortSignal,
   deadline: number,
 ): Promise<T> {
-  const expired = () => routedError(LLMErrorCode.NETWORK_ERROR, true);
-  if (signal.aborted || Date.now() >= deadline) throw expired();
+  assertBeforeDeadline(signal, deadline);
   let abort!: () => void;
   const cancelled = new Promise<never>((_resolve, reject) => {
-    abort = () => reject(expired());
+    abort = () => reject(deadlineError());
     signal.addEventListener('abort', abort, { once: true });
   });
   try {
     const result = await Promise.race([operation(), cancelled]);
-    if (signal.aborted || Date.now() >= deadline) throw expired();
+    assertBeforeDeadline(signal, deadline);
     return result;
   } finally {
     signal.removeEventListener('abort', abort);
@@ -62,43 +71,53 @@ function cancelBody(body: { cancel(): Promise<unknown> } | null | undefined) {
   }
 }
 /**
- * Bounded peek at an error body, kept only long enough to match the fixed slug
- * allowlist. Never returns free text: the result is always one of
- * UPSTREAM_ERROR_SLUGS or undefined, so nothing the upstream echoed back can
- * reach a log. Failure to read is not an error — the status still classifies.
+ * Inspect only the first 2 KiB and only while time remains. Keep the upstream
+ * status even when reading the allowlisted error hint is slow or fails.
  */
-async function readErrorSlug(response: Response): Promise<string | undefined> {
-  // A hostile or half-dead peer can make read() never settle, and this runs
-  // on the error path — it must never be what keeps a failed call hanging.
-  // Racing a short timer keeps the peek strictly best-effort.
-  return Promise.race([
-    readErrorSlugInner(response),
-    new Promise<undefined>((resolve) =>
-      setTimeout(() => resolve(undefined), 250),
-    ),
-  ]);
-}
-
-async function readErrorSlugInner(
+async function readErrorSlug(
   response: Response,
+  signal: AbortSignal,
+  deadline: number,
 ): Promise<string | undefined> {
+  const timeoutMs = Math.min(250, deadline - Date.now());
+  if (timeoutMs <= 0 || signal.aborted) return undefined;
+
+  const peekDeadline = Math.min(deadline, Date.now() + timeoutMs);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const peekSignal = AbortSignal.any([signal, controller.signal]);
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   try {
-    const reader = response.body?.getReader();
+    reader = response.body?.getReader();
     if (!reader) return undefined;
-    const chunks: string[] = [];
+
     const decoder = new TextDecoder('utf-8');
-    let read = 0;
-    // 2 KiB is far past where an OpenAI-compatible error puts its code field.
-    while (read < 2048) {
-      const { done, value } = await reader.read();
+    let prefix = '';
+    let remaining = 2048;
+    while (remaining > 0) {
+      const { done, value } = await beforeDeadline(
+        () => reader!.read(),
+        peekSignal,
+        peekDeadline,
+      );
       if (done || !value) break;
-      read += value.length;
-      chunks.push(decoder.decode(value, { stream: true }));
+
+      const bytes = value.subarray(0, remaining);
+      prefix += decoder.decode(bytes, { stream: true });
+      remaining -= bytes.length;
+
+      const slug = upstreamErrorSlug(prefix);
+      if (slug) return slug;
     }
-    void reader.cancel().catch(() => undefined);
-    return upstreamErrorSlug(chunks.join(''));
+    return undefined;
   } catch {
     return undefined;
+  } finally {
+    clearTimeout(timer);
+    if (reader) {
+      cancelBody(reader);
+      reader.releaseLock();
+    }
   }
 }
 
@@ -123,7 +142,49 @@ export class OpenAIRoutedStream {
     { id: string; name: string; args: string }
   >();
   complete = false;
-  constructor(private readonly request: LLMChatRequest) {}
+  private outputBytes = 0;
+  constructor(
+    private readonly request: LLMChatRequest,
+    private readonly outputByteLimit?: number,
+  ) {}
+
+  private reserveOutput(value: string): void {
+    this.outputBytes += Buffer.byteLength(value, 'utf8');
+    if (
+      this.outputByteLimit !== undefined &&
+      this.outputBytes > this.outputByteLimit
+    )
+      throw routedError(LLMErrorCode.OUTPUT_LIMIT);
+  }
+
+  private validatedToolCalls(): LLMToolCall[] {
+    if (!this.tools.size) return [];
+    const validator = new AjvJsonSchemaValidator();
+    return Array.from(this.tools.values(), (entry) => {
+      const tool = this.request.tools?.find((item) => item.name === entry.name);
+      if (
+        !entry.id ||
+        !tool ||
+        this.request.toolChoice === 'none' ||
+        (typeof this.request.toolChoice === 'object' &&
+          this.request.toolChoice.name !== entry.name)
+      )
+        throw routedError();
+      try {
+        const args = object(JSON.parse(entry.args));
+        // Request definitions carry the same JSON Schema sent to the provider.
+        const validate = validator.getValidator(
+          tool.parameters as JsonSchemaType,
+        );
+        if (validate(args).valid) {
+          return { id: entry.id, name: entry.name, arguments: args };
+        }
+      } catch {
+        // Invalid JSON or an unusable tool definition fails the entire batch.
+      }
+      throw routedError();
+    });
+  }
 
   consume(frame: string): LLMStreamChunk[] {
     const text = frame
@@ -135,23 +196,7 @@ export class OpenAIRoutedStream {
     if (this.complete) throw routedError();
     if (text === '[DONE]') {
       if (!this.identified || !this.finish || !this.usage) throw routedError();
-      const tools: LLMToolCall[] = [...this.tools.values()].map((entry) => {
-        let args: unknown;
-        try {
-          args = JSON.parse(entry.args);
-        } catch {
-          throw routedError();
-        }
-        if (
-          !entry.id ||
-          !this.request.tools?.some((t) => t.name === entry.name) ||
-          this.request.toolChoice === 'none' ||
-          (typeof this.request.toolChoice === 'object' &&
-            this.request.toolChoice.name !== entry.name)
-        )
-          throw routedError();
-        return { id: entry.id, name: entry.name, arguments: object(args) };
-      });
+      const tools = this.validatedToolCalls();
       if (
         new Set(tools.map((t) => t.id)).size !== tools.length ||
         (tools.length > 0 && this.finish !== 'tool_calls') ||
@@ -212,6 +257,7 @@ export class OpenAIRoutedStream {
     const output: LLMStreamChunk[] = [];
     if (delta.content !== undefined && delta.content !== null) {
       if (typeof delta.content !== 'string') throw routedError();
+      this.reserveOutput(delta.content);
       if (delta.content)
         output.push({ type: 'content', content: delta.content });
     }
@@ -226,6 +272,7 @@ export class OpenAIRoutedStream {
         if (item.id !== undefined) {
           if (typeof item.id !== 'string' || (entry.id && entry.id !== item.id))
             throw routedError();
+          this.reserveOutput(item.id);
           entry.id = item.id;
         }
         if (item.function !== undefined) {
@@ -233,6 +280,7 @@ export class OpenAIRoutedStream {
           for (const field of ['name', 'arguments'] as const) {
             if (fn[field] !== undefined && typeof fn[field] !== 'string')
               throw routedError();
+            this.reserveOutput((fn[field] as string | undefined) ?? '');
           }
           entry.name += (fn.name as string | undefined) ?? '';
           entry.args += (fn.arguments as string | undefined) ?? '';
@@ -262,6 +310,7 @@ export async function* streamRoutedOpenAI(input: {
   timeoutMs: number;
   body: Record<string, unknown>;
   request: LLMChatRequest;
+  outputByteLimit?: number;
 }): AsyncGenerator<LLMStreamChunk> {
   const controller = new AbortController();
   const started = Date.now();
@@ -313,7 +362,7 @@ export async function* streamRoutedOpenAI(input: {
       // OPENAI_CHAT_TRANSPORT=sse forces routing — cannot tell "no credits" from
       // "too many requests", which is what a 429 from an unfunded OpenAI
       // account looks like.
-      const slug = await readErrorSlug(response);
+      const slug = await readErrorSlug(response, controller.signal, deadline);
       const status = response.status;
       const code =
         status === 401
@@ -337,11 +386,15 @@ export async function* streamRoutedOpenAI(input: {
         throw routedError();
       }
     };
-    const state = new OpenAIRoutedStream(input.request);
+    const state = new OpenAIRoutedStream(input.request, input.outputByteLimit);
     let buffer = '';
     function* consume(frame: string): Generator<LLMStreamChunk> {
       phase = 'protocol';
+      assertBeforeDeadline(controller.signal, deadline);
       for (const chunk of state.consume(frame)) {
+        // The transport may have buffered this frame before the consumer
+        // paused. Its contents still expire at the original deadline.
+        assertBeforeDeadline(controller.signal, deadline);
         if (chunk.content)
           emittedBytes += Buffer.byteLength(chunk.content, 'utf8');
         yield chunk;

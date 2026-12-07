@@ -4,10 +4,10 @@ const LOCK = 'pnpm-lock.yaml';
 const PKG = 'package.json';
 const GATE = 'check-dependency-audit.ts';
 
-/** The advisory #572 fixed. Reintroducing the vulnerable version is a real finding, not a fixture. */
-const VULN = 'GHSA-5p4m-2wfm-xmqj';
+/** A real HIGH fixed by the current pin: https://github.com/advisories/GHSA-2883-xcg3-v3hh */
+const VULN = 'GHSA-2883-xcg3-v3hh';
 const downgradeJsYaml = (s: string) =>
-  s.replace(/js-yaml@3\.15\.1/g, 'js-yaml@3.15.0').replace(/js-yaml: 3\.15\.1/g, 'js-yaml: 3.15.0');
+  s.replace(/js-yaml@3\.15\.2/g, 'js-yaml@3.15.1').replace(/js-yaml: 3\.15\.2/g, 'js-yaml: 3.15.1');
 
 /**
  * Proof for `check-dependency-audit.ts` — the gate that decides whether a CVE
@@ -15,8 +15,8 @@ const downgradeJsYaml = (s: string) =>
  * CI; nothing checked that it still classifies correctly.
  *
  * The seed is a real advisory rather than a fixture: pinning js-yaml back to
- * 3.15.0 restores GHSA-5p4m-2wfm-xmqj, the HIGH that blocked every push in this
- * repo on 2026-08-06 until #572 bumped it. If OSV ever stops reporting it, this
+ * 3.15.1 restores GHSA-2883-xcg3-v3hh, the HIGH patched in the current 3.15.2
+ * pin. If the package is upgraded or OSV stops reporting the advisory, this
  * proof fails loudly instead of quietly testing nothing.
  */
 export async function prove(): Promise<void> {

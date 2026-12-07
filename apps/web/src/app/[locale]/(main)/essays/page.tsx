@@ -4,6 +4,7 @@ import { useTranslations } from 'next-intl';
 import { useSearchParams } from 'next/navigation';
 import { PenTool, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useAuthStore } from '@/stores/auth';
 import { PageContainer, PageHeader } from '@/components/layout';
 
 import { useEssayManager } from './_components/use-essay-manager';
@@ -11,6 +12,11 @@ import { EssayWorkbench } from './_components/essay-workbench';
 import { EssayDeleteDialog, EssayFormDialog } from './_components/essay-form-dialog';
 
 export default function EssaysPage() {
+  const signedOut = useAuthStore((state) => state.isInitialized && !state.accessToken);
+  return signedOut ? null : <EssayWorkspace />;
+}
+
+function EssayWorkspace() {
   const t = useTranslations();
   const searchParams = useSearchParams();
   const schoolId = searchParams.get('schoolId');
@@ -43,20 +49,20 @@ export default function EssaysPage() {
         onCreate={mgr.handleCreate}
         onCreateFromPrompt={mgr.handleCreateFromPrompt}
         onDelete={mgr.handleDelete}
+        deletingEssayId={mgr.isDeleteOpen ? mgr.essayToDelete : null}
+        onEssayUpdated={mgr.commitEssay}
         onSave={mgr.saveEssay}
-        isSaving={mgr.isSaving}
         getWordCount={mgr.getWordCount}
       />
 
       <EssayFormDialog
         isFormOpen={mgr.isFormOpen}
         setIsFormOpen={mgr.setIsFormOpen}
-        selectedEssay={mgr.selectedEssay}
+        isEditing={mgr.formEssayId !== null}
         essayForm={mgr.essayForm}
         onSubmit={mgr.handleSubmit}
         isSaving={mgr.isSaving}
         getWordCount={mgr.getWordCount}
-        essayPromptId={mgr.essayPromptId}
         onEssayPromptIdChange={mgr.setEssayPromptId}
         initialSchoolId={mgr.initialSchoolId}
         autoOpenPromptSelector={mgr.autoOpenPromptSelector}

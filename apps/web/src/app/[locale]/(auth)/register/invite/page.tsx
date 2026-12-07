@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { useSearchParams } from 'next/navigation';
 import { useForm } from 'react-hook-form';
-import { zodResolver } from '@/lib/zod-resolver';
+import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Link, useRouter } from '@/lib/i18n/navigation';
 import { Button } from '@/components/ui/button';
@@ -40,7 +40,7 @@ const createSchema = (t: ReturnType<typeof useTranslations>) =>
         }),
       agreeTerms: z
         .boolean()
-        .refine((val) => val === true, { message: t('validation.agreeRequired') }),
+        .refine((val): boolean => val === true, { message: t('validation.agreeRequired') }),
     })
     .refine((data) => data.password === data.confirmPassword, {
       message: t('validation.passwordMismatch'),

@@ -6,7 +6,7 @@
  * purge zod 4 from the lockfile (#424) → zod 4 allowed back as an isolated knip
  * dep (#434). That back-and-forth is a *diamond dependency* (two majors of one
  * package resolvable at once), the exact failure mode Google's One-Version Rule
- * prevents — see docs/adr/0021-dependency-version-pinning.md.
+ * prevents. ADR-0023 moves runtime and tooling to one patched major.
  *
  * This guard does NOT dedupe the whole tree (a blanket `pnpm dedupe` is itself a
  * large, risky resolution change). It asserts only that the *contested* packages
@@ -26,22 +26,23 @@ import * as path from 'path';
 
 const ROOT = path.resolve(__dirname, '..');
 const LOCKFILE = path.join(ROOT, 'pnpm-lock.yaml');
+const VALIDATION_RELEASE = '4.6.6';
 
 interface Pin {
   /** The exact set of major versions allowed to coexist in the lockfile. */
   allowedMajors: number[];
+  exactVersion?: string;
   /** Why this set — shown on failure so the next person doesn't relitigate. */
   reason: string;
 }
 
 const PINS: Record<string, Pin> = {
   zod: {
-    allowedMajors: [3, 4],
+    allowedMajors: [4],
+    exactVersion: VALIDATION_RELEASE,
     reason:
-      'App + all runtime/test code is pinned to zod 3 via pnpm.overrides ("zod": "3.25.76"). ' +
-      'zod 4 is allowed ONLY as knip\'s isolated dev-tool dependency (override "knip>zod": "^4.1.11"). ' +
-      'This split is deliberate and recorded in ADR-0021 — do NOT add a third zod major, and do ' +
-      'NOT migrate the app to zod 4 without a new ADR.',
+      'ADR-0023 pins runtime, tests and tooling to the patched Zod 4 line. ' +
+      'Zod 3 is affected by GHSA-mrhx-c7xc-m3w5.',
   },
 };
 
@@ -124,6 +125,16 @@ function checkRootManifest(): string[] {
     dependencies?: Record<string, string>;
     pnpm?: { overrides?: Record<string, string> };
   };
+
+  if (manifest.pnpm?.overrides?.zod !== VALIDATION_RELEASE) {
+    errors.push(`Root pnpm.overrides.zod must pin ${VALIDATION_RELEASE} (ADR-0023).`);
+  }
+  for (const workspace of ['apps/api', 'apps/web', 'packages/shared']) {
+    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, workspace, 'package.json'), 'utf8'));
+    if (pkg.dependencies?.zod !== VALIDATION_RELEASE) {
+      errors.push(`${workspace} must declare zod ${VALIDATION_RELEASE} (ADR-0023).`);
+    }
+  }
 
   const rootDeps = Object.keys(manifest.dependencies ?? {});
   if (rootDeps.length > 0) {
@@ -227,6 +238,9 @@ function main(): void {
       errors.push(`\`${name}\` is pinned but not present in the lockfile — did a guard go stale?`);
       continue;
     }
+    if (pin.exactVersion && versions.some((version) => version !== pin.exactVersion)) {
+      errors.push(`${name} must resolve to ${pin.exactVersion}. Found ${versions.join(', ')}.`);
+    }
     const majors = [...new Set(versions.map((v) => Number(v.split('.')[0])))].sort((a, b) => a - b);
     const allowed = [...pin.allowedMajors].sort((a, b) => a - b);
     const unexpected = majors.filter((m) => !allowed.includes(m));
@@ -241,7 +255,7 @@ function main(): void {
       if (missing.length > 0) parts.push(`   expected major(s) gone: ${missing.join(', ')}`);
       parts.push(`   why: ${pin.reason}`);
       parts.push(
-        `   → if this change is intentional, update PINS in this script AND ADR-0021 in the same PR.`
+        `   → if this change is intentional, update PINS in this script and the relevant dependency ADR in the same PR.`
       );
       errors.push(parts.join('\n'));
     }
@@ -255,12 +269,12 @@ function main(): void {
     console.error('\n❌ Contested-dependency pin check failed:\n');
     for (const e of errors) console.error('   ' + e + '\n');
     console.error(
-      'See docs/adr/0021-dependency-version-pinning.md and docs/ANTI_CHURN_PLAYBOOK.md.\n'
+      'See docs/adr/0021-dependency-version-pinning.md and docs/adr/0023-validation-runtime.md.\n'
     );
     process.exit(1);
   }
   const summary = Object.keys(PINS)
-    .map((n) => `${n} {${PINS[n].allowedMajors.join(',')}}`)
+    .map((n) => `${n} {${PINS[n].exactVersion ?? PINS[n].allowedMajors.join(',')}}`)
     .join(', ');
   console.log(`✅ Dependency and GitHub Action pins hold: ${summary}`);
 }

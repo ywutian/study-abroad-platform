@@ -25,6 +25,7 @@ import type {
   OpeningResult,
 } from '@/types/essay';
 import { toast } from 'sonner';
+import type { SaveEssayDraft } from './use-essay-draft';
 
 export function useEssayManager(
   initialSchoolId?: string | null,
@@ -53,6 +54,7 @@ export function useEssayManager(
 
   const [selectedEssay, setSelectedEssay] = useState<Essay | null>(null);
   const [isFormOpen, setIsFormOpen] = useState(false);
+  const [formEssayId, setFormEssayId] = useState<string | null>(null);
 
   // Fetch prompt data when navigated with promptId
   const { data: initialPrompt } = useQuery({
@@ -73,6 +75,7 @@ export function useEssayManager(
   // Auto-open create form when navigated with schoolId (but not promptId — that has its own effect)
   useEffect(() => {
     if (initialSchoolId && !initialPromptId) {
+      setFormEssayId(null);
       setIsFormOpen(true);
     }
   }, [initialSchoolId, initialPromptId]);
@@ -84,6 +87,7 @@ export function useEssayManager(
   // navigates away and back without these params, we leave things alone.
   useEffect(() => {
     if (initialPromptText && !initialPromptId) {
+      setFormEssayId(null);
       setIsFormOpen(true);
       essayForm.setValue('prompt', initialPromptText);
     }
@@ -120,6 +124,7 @@ export function useEssayManager(
   // Auto-fill form when navigated with promptId and prompt data loads
   useEffect(() => {
     if (initialPrompt && initialPromptId) {
+      setFormEssayId(null);
       setIsFormOpen(true);
       setEssayPromptId(initialPromptId);
       const typeLabel = initialPrompt.type || '';
@@ -189,6 +194,26 @@ export function useEssayManager(
     },
   });
 
+  const commitEssay = useCallback(
+    async (updatedEssay: Essay) => {
+      // Cancel any older list response before committing the confirmed update.
+      await queryClient.cancelQueries({ queryKey: ['essays'] });
+      queryClient.setQueryData<Essay[]>(['essays'], (current) => {
+        if (!current) return current;
+        const previous = current.find((essay) => essay.id === updatedEssay.id);
+        if (!previous) return current;
+        return [
+          { ...previous, ...updatedEssay },
+          ...current.filter((essay) => essay.id !== updatedEssay.id),
+        ];
+      });
+      setSelectedEssay((selected) =>
+        selected?.id === updatedEssay.id ? { ...selected, ...updatedEssay } : selected
+      );
+    },
+    [queryClient]
+  );
+
   const updateMutation = useMutation({
     mutationFn: ({
       id,
@@ -198,10 +223,10 @@ export function useEssayManager(
       data: { title: string; prompt?: string; content: string; essayPromptId?: string };
       silent?: boolean;
     }) => apiClient.put<Essay>(profileRoutes.essay(id), data),
-    onSuccess: (updatedEssay, variables) => {
-      queryClient.invalidateQueries({ queryKey: ['essays'] });
-      setSelectedEssay(updatedEssay);
+    onSuccess: async (updatedEssay, variables) => {
+      await commitEssay(updatedEssay);
       if (!variables.silent) {
+        queryClient.invalidateQueries({ queryKey: ['essays'] });
         setIsFormOpen(false);
         essayForm.reset();
         setEssayPromptId(null);
@@ -212,11 +237,15 @@ export function useEssayManager(
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => apiClient.delete(profileRoutes.essay(id)),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['essays'] });
+    onSuccess: async (_result, id) => {
+      // @cache-invalidation-allowed: remove the deleted row from the essay list cache directly.
+      await queryClient.cancelQueries({ queryKey: ['essays'] });
+      const remaining = queryClient.setQueryData<Essay[]>(['essays'], (current) =>
+        current?.filter((essay) => essay.id !== id)
+      );
+      setSelectedEssay((selected) => (selected?.id === id ? (remaining?.[0] ?? null) : selected));
       setIsDeleteOpen(false);
       setEssayToDelete(null);
-      if (selectedEssay?.id === essayToDelete) setSelectedEssay(null);
       toast.success(t('essays.toast.deleted'));
     },
   });
@@ -249,26 +278,20 @@ export function useEssayManager(
   // Handlers
   const getWordCount = (text?: string | null) => (text ?? '').split(/\s+/).filter(Boolean).length;
 
-  const handleCreate = () => {
+  const openCreateForm = (showPromptSelector: boolean) => {
     essayForm.reset({ title: '', prompt: '', content: '' });
-    setSelectedEssay(null);
+    setFormEssayId(null);
     setEssayPromptId(null);
-    setAutoOpenPromptSelector(false);
-    setIsFormOpen(true);
-  };
-
-  const handleCreateFromPrompt = () => {
-    essayForm.reset({ title: '', prompt: '', content: '' });
-    setSelectedEssay(null);
-    setEssayPromptId(null);
-    setAutoOpenPromptSelector(true);
+    setAutoOpenPromptSelector(showPromptSelector);
     setIsFormOpen(true);
   };
 
   const handleEdit = (essay: Essay) => {
     essayForm.reset({ title: essay.title, prompt: essay.prompt || '', content: essay.content });
     setSelectedEssay(essay);
+    setFormEssayId(essay.id);
     setEssayPromptId(essay.essayPromptId ?? null);
+    setAutoOpenPromptSelector(false);
     setIsFormOpen(true);
   };
 
@@ -284,8 +307,8 @@ export function useEssayManager(
       content: values.content,
       essayPromptId: essayPromptId || undefined,
     };
-    if (selectedEssay) {
-      updateMutation.mutate({ id: selectedEssay.id, data });
+    if (formEssayId !== null) {
+      updateMutation.mutate({ id: formEssayId, data });
     } else {
       // Gallery → Workbench attribution (PR 2 · §E). Only set on first
       // create; the inspiration is a creation-time fact and we don't
@@ -297,15 +320,10 @@ export function useEssayManager(
     }
   });
 
-  const saveEssay = useCallback(
-    (
-      id: string,
-      data: { title: string; prompt?: string; content: string; essayPromptId?: string },
-      silent = true
-    ) => {
-      updateMutation.mutate({ id, data, silent });
-    },
-    [updateMutation]
+  const { mutateAsync: updateEssay } = updateMutation;
+  const saveEssay = useCallback<SaveEssayDraft>(
+    (id, data) => updateEssay({ id, data, silent: true }),
+    [updateEssay]
   );
 
   const handleReview = (essay: Essay) => {
@@ -413,15 +431,17 @@ export function useEssayManager(
     // Form dialogs
     isFormOpen,
     setIsFormOpen,
+    formEssayId,
     isDeleteOpen,
     setIsDeleteOpen,
     essayToDelete,
-    handleCreate,
-    handleCreateFromPrompt,
+    handleCreate: () => openCreateForm(false),
+    handleCreateFromPrompt: () => openCreateForm(true),
     autoOpenPromptSelector,
     handleEdit,
     handleDelete,
     handleSubmit,
+    commitEssay,
     saveEssay,
     isSaving: createMutation.isPending || updateMutation.isPending,
     isDeleting: deleteMutation.isPending,

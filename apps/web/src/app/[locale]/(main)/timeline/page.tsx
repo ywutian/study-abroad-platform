@@ -5,6 +5,7 @@ import { useTranslations, useFormatter } from 'next-intl';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api';
 import { useAuthReady } from '@/hooks/use-auth-gated-query';
+import { daysUntilSchoolCalendarDate } from '@/lib/utils/school-calendar-date';
 import { qk } from '@/lib/query';
 import {
   API_ROUTES,
@@ -457,7 +458,10 @@ export default function TimelinePage() {
     () =>
       board.archivedTimelines.map((timeline) => ({
         ...timeline,
-        status: getArchivedDisplayStatus(timeline.status, daysUntilDate(timeline.deadline)),
+        status: getArchivedDisplayStatus(
+          timeline.status,
+          daysUntilSchoolCalendarDate(timeline.deadline)
+        ),
       })),
     [board.archivedTimelines]
   );
@@ -666,7 +670,6 @@ export default function TimelinePage() {
                         timelineDetailLoading={timelineDetailLoading}
                         toggleTaskMutation={toggleTaskMutation}
                         formatDate={formatDate}
-                        getDaysUntil={getDaysUntil}
                         formatDaysUntil={formatDaysUntil}
                         getRoundBadge={getRoundBadge}
                         getStatusBadge={getStatusBadge}

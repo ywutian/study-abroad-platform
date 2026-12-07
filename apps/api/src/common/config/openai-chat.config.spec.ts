@@ -47,6 +47,137 @@ describe('dedicated chat boundary', () => {
     global.fetch = original;
     jest.restoreAllMocks();
   });
+  it('opts into subscription transport without sending an unenforceable upstream token cap', async () => {
+    const values = {
+      ...dedicated,
+      OPENAI_CHAT_TOKEN_LIMIT_MODE: 'application',
+    };
+    const mock = jest.fn().mockResolvedValue(sse());
+    global.fetch = mock;
+    await new OpenAIProvider(config(values)).chat({
+      model: 'gpt-5.4',
+      systemPrompt: 'Synthetic',
+      messages: [],
+      maxTokens: 128,
+    });
+    const body = JSON.parse(mock.mock.calls[0][1].body);
+    expect(body).not.toHaveProperty('max_completion_tokens');
+    expect(body).not.toHaveProperty('max_tokens');
+    expect(body.stream).toBe(true);
+  });
+  it('requires streaming for application output limits', () => {
+    expect(() =>
+      resolve({
+        ...dedicated,
+        OPENAI_CHAT_TOKEN_LIMIT_MODE: 'application',
+        OPENAI_CHAT_TRANSPORT: 'json',
+      }),
+    ).toThrow('OPENAI_CHAT configuration');
+  });
+  it('rejects an oversized subscription response and aborts its transport', async () => {
+    const oversized = (await sse().text()).replace(
+      '"content":"OK"',
+      `"content":"${'X'.repeat(40)}"`,
+    );
+    const mock = jest.fn().mockResolvedValue(new Response(oversized));
+    global.fetch = mock;
+    await expect(
+      new OpenAIProvider(
+        config({
+          ...dedicated,
+          OPENAI_CHAT_TOKEN_LIMIT_MODE: 'application',
+        }),
+      ).chat({
+        model: 'gpt-5.4',
+        systemPrompt: '',
+        messages: [],
+        maxTokens: 1,
+      }),
+    ).rejects.toMatchObject({ code: 'OUTPUT_LIMIT', retryable: false });
+    expect(mock.mock.calls[0][1].signal.aborted).toBe(true);
+  });
+  it('holds oversized subscription tool arguments without exposing an executable tool', async () => {
+    const frames = [
+      {
+        model: 'gpt-5.4',
+        choices: [
+          {
+            index: 0,
+            delta: {
+              tool_calls: [
+                {
+                  index: 0,
+                  id: 'tool_1',
+                  type: 'function',
+                  function: {
+                    name: 'confirm',
+                    arguments: JSON.stringify({ value: 'X'.repeat(80) }),
+                  },
+                },
+              ],
+            },
+            finish_reason: null,
+          },
+        ],
+      },
+    ];
+    const mock = jest
+      .fn()
+      .mockResolvedValue(
+        new Response(
+          frames.map((frame) => `data: ${JSON.stringify(frame)}\n\n`).join(''),
+        ),
+      );
+    global.fetch = mock;
+    const emitted: unknown[] = [];
+    const consume = async () => {
+      for await (const chunk of new OpenAIProvider(
+        config({ ...dedicated, OPENAI_CHAT_TOKEN_LIMIT_MODE: 'application' }),
+      ).chatStream({
+        model: 'gpt-5.4',
+        systemPrompt: '',
+        messages: [],
+        maxTokens: 4,
+        tools: [
+          {
+            name: 'confirm',
+            description: 'Synthetic',
+            parameters: {
+              type: 'object',
+              properties: { value: { type: 'string' } },
+              required: ['value'],
+            },
+          },
+        ],
+      }))
+        emitted.push(chunk);
+    };
+    await expect(consume()).rejects.toMatchObject({
+      code: 'OUTPUT_LIMIT',
+      retryable: false,
+    });
+    expect(emitted).toEqual([]);
+    expect(mock.mock.calls[0][1].signal.aborted).toBe(true);
+  });
+  it('keeps upstream token caps under server control', async () => {
+    const mock = jest.fn().mockResolvedValue(sse());
+    global.fetch = mock;
+    await new OpenAIProvider(config(dedicated)).chat({
+      model: 'gpt-5.4',
+      systemPrompt: '',
+      messages: [],
+      maxTokens: 128,
+      providerOptions: {
+        max_completion_tokens: 999,
+        max_tokens: 999,
+        max_output_tokens: 999,
+      },
+    });
+    const body = JSON.parse(mock.mock.calls[0][1].body);
+    expect(body.max_completion_tokens).toBe(128);
+    expect(body).not.toHaveProperty('max_tokens');
+    expect(body).not.toHaveProperty('max_output_tokens');
+  });
   it('keeps the legacy default and resolves the dedicated runtime model', () => {
     expect(resolve(legacy)).toMatchObject({
       apiKey: legacy.OPENAI_API_KEY,

@@ -57,7 +57,13 @@ import { openFloatingAgentChat } from '@/components/features/agent-chat/floating
  * `initialSchool` is null when that prefetch failed; the useQuery below then
  * runs client-side exactly as it did before.
  */
-export function SchoolDetailClient({ initialSchool }: { initialSchool: SchoolDetail | null }) {
+export function SchoolDetailClient({
+  initialSchool,
+  initialNowMs,
+}: {
+  initialSchool: SchoolDetail | null;
+  initialNowMs: number;
+}) {
   const params = useParams();
   const router = useRouter();
   const t = useTranslations();
@@ -372,7 +378,7 @@ export function SchoolDetailClient({ initialSchool }: { initialSchool: SchoolDet
         </TabsList>
 
         <TabsContent value="overview">
-          <SchoolOverviewTab school={school} />
+          <SchoolOverviewTab school={school} initialNowMs={initialNowMs} />
         </TabsContent>
 
         <TabsContent value="admission" className="space-y-6">

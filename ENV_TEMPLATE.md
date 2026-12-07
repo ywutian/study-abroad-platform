@@ -54,6 +54,7 @@ OPENAI_MODEL=gpt-4o-mini
 # OPENAI_CHAT_MODEL=gpt-5.4
 # OPENAI_CHAT_TRANSPORT=sse
 # OPENAI_CHAT_REASONING_EFFORT=none
+# OPENAI_CHAT_TOKEN_LIMIT_MODE=upstream
 LLM_PROVIDER=openai
 # Harness core. All flags default off for local compatibility.
 AI_AGENT_NATIVE_CLAUDE_V1=false
@@ -250,6 +251,7 @@ OPENAI_MODEL=gpt-4o-mini
 # OPENAI_CHAT_MODEL=gpt-5.4
 # OPENAI_CHAT_TRANSPORT=sse
 # OPENAI_CHAT_REASONING_EFFORT=none
+# OPENAI_CHAT_TOKEN_LIMIT_MODE=upstream
 LLM_PROVIDER=openai
 # Harness core. Enable production values only through reviewed deploy config.
 AI_AGENT_NATIVE_CLAUDE_V1=false

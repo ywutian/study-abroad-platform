@@ -3,75 +3,101 @@
 import { useEffect, useCallback, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
+const UNSAVED_NAVIGATION_EVENT = 'app:before-navigation';
+
+/** Lets programmatic navigation honour the currently mounted draft guard. */
+export function confirmUnsavedNavigation(): boolean {
+  return (
+    typeof window === 'undefined' ||
+    window.dispatchEvent(new Event(UNSAVED_NAVIGATION_EVENT, { cancelable: true }))
+  );
+}
+
 interface UseUnsavedChangesOptions {
   message?: string;
   enabled?: boolean;
+  guardLinks?: boolean;
 }
 
 /**
  * Hook 用于检测和提示未保存的更改
  */
 export function useUnsavedChanges(hasChanges: boolean, options: UseUnsavedChangesOptions = {}) {
-  const { message = '您有未保存的更改，确定要离开吗？', enabled = true } = options;
+  const {
+    message = '您有未保存的更改，确定要离开吗？',
+    enabled = true,
+    guardLinks = false,
+  } = options;
   const router = useRouter();
-  const [isBlocking, setIsBlocking] = useState(false);
+  const isBlocking = enabled && hasChanges;
 
-  // 处理浏览器刷新/关闭
   useEffect(() => {
-    if (!enabled || !hasChanges) return;
+    if (!isBlocking) return;
 
-    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = message;
-      return message;
+    const currentUrl = window.location.href;
+    const currentState = window.history.state;
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+
+    const handleNavigation = (event: Event) => {
+      if (!event.defaultPrevented && !window.confirm(message)) event.preventDefault();
+    };
+
+    const handlePopState = (event: PopStateEvent) => {
+      if (currentUrl === window.location.href || window.confirm(message)) return;
+      event.stopImmediatePropagation();
+      window.history.pushState(currentState, '', currentUrl);
+    };
+
+    const handleLinkClick = (event: MouseEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.metaKey ||
+        !(event.target instanceof Element)
+      ) {
+        return;
+      }
+      const link = event.target.closest<HTMLAnchorElement>('a[href]');
+      if (!link || (link.target && link.target !== '_self') || link.hasAttribute('download'))
+        return;
+
+      const next = new URL(link.href, currentUrl);
+      const current = new URL(currentUrl);
+      if (
+        next.origin !== current.origin ||
+        (next.pathname === current.pathname && next.search === current.search)
+      ) {
+        return;
+      }
+      if (window.confirm(message)) return;
+
+      event.preventDefault();
+      event.stopImmediatePropagation();
     };
 
     window.addEventListener('beforeunload', handleBeforeUnload);
-    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, [hasChanges, message, enabled]);
-
-  // 处理路由变化
-  useEffect(() => {
-    if (!enabled || !hasChanges) {
-      setIsBlocking(false);
-      return;
-    }
-
-    setIsBlocking(true);
-
-    // Next.js 13+ 路由拦截
-    const _handleRouteChange = () => {
-      if (hasChanges && enabled) {
-        const confirmLeave = window.confirm(message);
-        if (!confirmLeave) {
-          // 取消导航
-          throw new Error('Navigation cancelled');
-        }
-      }
-    };
-
-    // 监听 popstate（浏览器后退/前进按钮）
-    const handlePopState = (_e: PopStateEvent) => {
-      if (hasChanges && enabled) {
-        const confirmLeave = window.confirm(message);
-        if (!confirmLeave) {
-          // 阻止默认行为并恢复状态
-          window.history.pushState(null, '', window.location.href);
-        }
-      }
-    };
-
-    window.addEventListener('popstate', handlePopState);
+    window.addEventListener(UNSAVED_NAVIGATION_EVENT, handleNavigation);
+    window.addEventListener('popstate', handlePopState, true);
+    if (guardLinks) document.addEventListener('click', handleLinkClick, true);
 
     return () => {
-      window.removeEventListener('popstate', handlePopState);
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      window.removeEventListener(UNSAVED_NAVIGATION_EVENT, handleNavigation);
+      window.removeEventListener('popstate', handlePopState, true);
+      if (guardLinks) document.removeEventListener('click', handleLinkClick, true);
     };
-  }, [hasChanges, message, enabled, router]);
+  }, [guardLinks, isBlocking, message]);
 
   // 确认离开
   const confirmLeave = useCallback(
     (callback: () => void) => {
-      if (!hasChanges || !enabled) {
+      if (!isBlocking) {
         callback();
         return;
       }
@@ -81,7 +107,7 @@ export function useUnsavedChanges(hasChanges: boolean, options: UseUnsavedChange
         callback();
       }
     },
-    [hasChanges, message, enabled]
+    [isBlocking, message]
   );
 
   // 安全导航

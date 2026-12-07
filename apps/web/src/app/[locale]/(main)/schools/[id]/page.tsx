@@ -19,5 +19,5 @@ export default async function SchoolDetailPage({ params }: { params: Promise<{ i
   // null on a failed prefetch — the client component falls back to fetching.
   const school = await getSchool(id);
 
-  return <SchoolDetailClient initialSchool={school} />;
+  return <SchoolDetailClient initialSchool={school} initialNowMs={Date.now()} />;
 }

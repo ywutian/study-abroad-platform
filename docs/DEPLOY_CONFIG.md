@@ -1,6 +1,6 @@
 # Deploy Configuration
 
-**Last updated:** 2026-08-24
+**Last updated:** 2026-12-06
 
 GCP Cloud Run deploy config got fixed 10+ times — VPC connector, Cloud SQL,
 secrets, Cloud Run flags — across **five** workflows that each inline the same
@@ -11,21 +11,29 @@ workflow"_. The shared values kept drifting because nothing tied them together.
 
 `.github/deploy-config.json` declares the canonical shared constants:
 
-| Key                                  | Value                                                | Used by                                            |
-| ------------------------------------ | ---------------------------------------------------- | -------------------------------------------------- |
-| `vpcConnector`                       | `study-abroad-connector`                             | every `--vpc-connector` flag                       |
-| `artifactRegistry`                   | `study-abroad/api`                                   | every `…-docker.pkg.dev/$PROJECT/<here>` image     |
-| `regionSecret`                       | `GCP_REGION`                                         | every `--region` (via `${{ secrets.GCP_REGION }}`) |
-| `projectSecret`                      | `GCP_PROJECT_ID`                                     | project id                                         |
-| `llm.provider` / `model` / `baseUrl` | `openai` / `gpt-4o-mini` / official OpenAI API       | staging and legacy fallback                        |
-| `llm.productionChat`                 | DeepSeek / previous endpoint / existing secret / SSE | production chat and domain LLM calls               |
-| `llm.productionEmbeddingBaseUrl`     | existing production endpoint                         | preserve production embedding configuration        |
-| `services.prod` / `services.staging` | `study-abroad-api` / `study-abroad-api-staging`      | `gcloud run deploy` target                         |
+| Key                                  | Value                                                             | Used by                                            |
+| ------------------------------------ | ----------------------------------------------------------------- | -------------------------------------------------- |
+| `vpcConnector`                       | `study-abroad-connector`                                          | every `--vpc-connector` flag                       |
+| `artifactRegistry`                   | `study-abroad/api`                                                | every `…-docker.pkg.dev/$PROJECT/<here>` image     |
+| `regionSecret`                       | `GCP_REGION`                                                      | every `--region` (via `${{ secrets.GCP_REGION }}`) |
+| `projectSecret`                      | `GCP_PROJECT_ID`                                                  | project id                                         |
+| `llm.provider` / `model` / `baseUrl` | `openai` / `gpt-4o-mini` / official OpenAI API                    | staging and legacy fallback                        |
+| `llm.productionChat`                 | `gpt-6-luna` / relay `/openai/v1` / `lumni-relay-api-key:1` / SSE | production chat and domain LLM calls               |
+| `llm.productionEmbeddingBaseUrl`     | existing production endpoint                                      | preserve production embedding configuration        |
+| `services.prod` / `services.staging` | `study-abroad-api` / `study-abroad-api-staging`                   | `gcloud run deploy` target                         |
 
 Deploy workflows (`ci.yml`, `deploy-staging.yml`, `preview.yml`,
 `preview-cleanup.yml`, `school-media-backfill.yml`) still inline these values in
 their `gcloud` commands — but `check-deploy-config-drift.ts` enforces that every
 inline value matches the canonical source, so they can no longer diverge.
+
+Production chat uses the application-specific `lumni-production` relay key. The
+key has access to the existing service pools, with no individual upstream account
+binding. The relay retains account scheduling, availability and quota controls;
+upstream tokens never enter the application. Its value lives only in Secret
+Manager. Chat leaves reasoning effort to the verified upstream default.
+Use the existing live contract probe below on an authorised execution node.
+The application runtime, CI and container use Node 24 with pnpm 10.22.0.
 
 ## Guardrail
 
@@ -36,7 +44,7 @@ inline value matches the canonical source, so they can no longer diverge.
 - the region comes from `${{ secrets.GCP_REGION }}` — **never a hardcoded region**.
 - production chat uses its dedicated canonical endpoint/model/transport/secret as
   an atomic set; staging retains its original configuration. Production embedding
-  retains the active revision's endpoint and original `openai-api-key` binding.
+  retains its independent official endpoint and `openai-platform-api-key:3` binding.
 - the production image digest is attested and verified against the source commit
   and signer workflow before both migration and Cloud Run deployment.
 
@@ -242,18 +250,26 @@ The approved production chat configuration uses `OPENAI_CHAT_API_KEY`,
 `OPENAI_CHAT_BASE_URL`, and `OPENAI_CHAT_MODEL` together. Partial or unsafe URL
 configuration fails startup; it never falls back to an embedding key for a chat
 endpoint. Omitting all dedicated settings preserves the old path.
-`OPENAI_CHAT_TRANSPORT=sse` retains the strict SSE parser for ordinary and
-streaming requests to the previous `deepseek-v4-pro` model at
-`https://xh.v1api.cc/v1`, including response model and usage validation. `OPENAI_CHAT_REASONING_EFFORT` is absent so no
-GPT-specific reasoning option is sent. DeepSeek requests use `max_tokens`. Native Claude and task routing remain off.
+`OPENAI_CHAT_TRANSPORT=sse` uses the strict SSE parser for ordinary and streaming
+calls to `gpt-6-luna` at `https://claude-relay.liziqiao.com/openai/v1`, including exact
+response model and usage validation. The secret is `lumni-relay-api-key:1`.
+Reasoning effort is omitted for the verified subscription model. Native Claude
+and task routing remain off.
 
-Production chat references the existing Secret Manager `openai-api-key:2`
-(current latest at restoration); embedding retains `openai-api-key:latest`.
-No secret value is copied or overwritten. The original active revision 00992-zin uses
-`https://xh.v1api.cc/v1` for Embedding. This release preserves that address,
-`text-embedding-3-small`, and its existing key; preserving them is not a claim
-that the embedding provider is healthy. Moderation continues using its old key
-and endpoint. Staging/preview retain their existing configuration.
+The owner authorised subscription account routing with
+`OPENAI_CHAT_TOKEN_LIMIT_MODE=application`. This opt-in requires SSE and omits
+upstream token-cap parameters that subscription accounts cannot enforce. The
+application aborts when received text plus tool identifiers/arguments exceed
+`min(128 KiB, requested maxTokens * 8)` UTF-8 bytes. No oversized tool is emitted
+for execution. Existing deadlines, wire-size limits, run budgets and the relay
+key's concurrency limit of 5 remain. This limits application output, not the
+upstream's actual generation or billed token usage. The default `upstream` mode
+keeps hard token parameters for compatible providers.
+
+Embedding retains its independent official endpoint and
+`openai-platform-api-key:3`; subscription OAuth tokens cannot serve embeddings.
+Use the same probe with `--live --embedding-only` to check that independent
+contract. Staging and preview retain their existing configuration.
 
 The synthetic live contract entry point is
 `node --import tsx apps/api/scripts/ai-chat-contract-probe.ts --live` with dedicated

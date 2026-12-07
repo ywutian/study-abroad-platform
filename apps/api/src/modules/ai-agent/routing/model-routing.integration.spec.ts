@@ -62,6 +62,9 @@ describe('Task router integration', () => {
   it('validates explicit enablement and rejects incomplete or cross-provider settings', () => {
     expect(validateEnv(values).AI_AGENT_MODEL_ROUTING_V1).toBe('true');
     expect(() =>
+      validateEnv({ ...values, DATABASE_URL: ' ' + values.DATABASE_URL }),
+    ).toThrow('DATABASE_URL must be a PostgreSQL connection string');
+    expect(() =>
       validateEnv({ ...values, AI_AGENT_MODEL_ROUTING_CONFIG: '{}' }),
     ).toThrow('CONFIG_INVALID');
     expect(() =>

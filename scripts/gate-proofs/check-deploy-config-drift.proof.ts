@@ -49,6 +49,8 @@ export async function prove(): Promise<void> {
         secret: string;
         secretVersion: number;
         reasoningEffort?: string;
+        tokenLimitMode: string;
+        transport: string;
       };
     };
   };
@@ -71,6 +73,7 @@ export async function prove(): Promise<void> {
       'isolated chat/embedding',
     ],
     [`OPENAI_CHAT_MODEL=${chat.model}`, 'isolated chat/embedding'],
+    [`OPENAI_CHAT_TOKEN_LIMIT_MODE=${chat.tokenLimitMode}`, 'isolated chat/embedding'],
     [`OPENAI_CHAT_BASE_URL=${chat.baseUrl}`, 'isolated chat/embedding'],
     [`OPENAI_CHAT_API_KEY=${chat.secret}:${chat.secretVersion}`, 'isolated chat/embedding'],
   ] as const) {
@@ -97,8 +100,8 @@ export async function prove(): Promise<void> {
       '.github/workflows/ci.yml',
       (s) =>
         s.replace(
-          'OPENAI_CHAT_TRANSPORT=sse|',
-          'OPENAI_CHAT_TRANSPORT=sse|OPENAI_CHAT_REASONING_EFFORT=none|'
+          `OPENAI_CHAT_TRANSPORT=${chat.transport}|`,
+          `OPENAI_CHAT_TRANSPORT=${chat.transport}|OPENAI_CHAT_REASONING_EFFORT=none|`
         ),
       () =>
         expectFired(

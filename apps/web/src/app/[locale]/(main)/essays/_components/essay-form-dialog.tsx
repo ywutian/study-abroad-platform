@@ -28,18 +28,16 @@ import {
 import { Save, Loader2 } from 'lucide-react';
 import type { UseFormReturn } from 'react-hook-form';
 import type { EssayFormData } from '@/lib/validations/essay';
-import type { Essay } from '@/types/essay';
 import { PromptSelector, type SelectedPrompt } from './prompt-selector';
 
 interface EssayFormDialogProps {
   isFormOpen: boolean;
   setIsFormOpen: (open: boolean) => void;
-  selectedEssay: Essay | null;
+  isEditing: boolean;
   essayForm: UseFormReturn<EssayFormData>;
   onSubmit: (e?: React.BaseSyntheticEvent) => void;
   isSaving: boolean;
   getWordCount: (text: string) => number;
-  essayPromptId?: string | null;
   onEssayPromptIdChange?: (id: string | null) => void;
   initialSchoolId?: string | null;
   autoOpenPromptSelector?: boolean;
@@ -48,12 +46,11 @@ interface EssayFormDialogProps {
 export function EssayFormDialog({
   isFormOpen,
   setIsFormOpen,
-  selectedEssay,
+  isEditing,
   essayForm,
   onSubmit,
   isSaving,
   getWordCount,
-  essayPromptId,
   onEssayPromptIdChange,
   initialSchoolId,
   autoOpenPromptSelector,
@@ -155,22 +152,19 @@ export function EssayFormDialog({
     (open: boolean) => {
       if (!open) {
         setSelectedPrompt(null);
-      } else if (selectedEssay?.essayPromptId && essayPromptId) {
-        // If editing an essay that already has a linked prompt, we could restore it
-        // but we don't have the full prompt data, so we leave it unlinked visually
       }
       setIsFormOpen(open);
     },
-    [setIsFormOpen, selectedEssay, essayPromptId]
+    [setIsFormOpen]
   );
 
   return (
     <Dialog open={isFormOpen} onOpenChange={handleOpenChange}>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>{selectedEssay ? t('essays.edit') : t('essays.create')}</DialogTitle>
+          <DialogTitle>{isEditing ? t('essays.edit') : t('essays.create')}</DialogTitle>
           <DialogDescription>
-            {selectedEssay ? t('essays.editDesc') : t('essays.createDesc')}
+            {isEditing ? t('essays.editDesc') : t('essays.createDesc')}
           </DialogDescription>
         </DialogHeader>
 
@@ -293,16 +287,20 @@ export function EssayDeleteDialog({
   const t = useTranslations();
 
   return (
-    <AlertDialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
+    <AlertDialog open={isDeleteOpen} onOpenChange={(open) => !isDeleting && setIsDeleteOpen(open)}>
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{t('essays.dialog.deleteTitle')}</AlertDialogTitle>
           <AlertDialogDescription>{t('essays.dialog.deleteDesc')}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
+          <AlertDialogCancel disabled={isDeleting}>{t('common.cancel')}</AlertDialogCancel>
           <AlertDialogAction
-            onClick={onConfirmDelete}
+            onClick={(event) => {
+              event.preventDefault();
+              onConfirmDelete();
+            }}
+            disabled={isDeleting}
             className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
           >
             {isDeleting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}

@@ -1,5 +1,6 @@
 import type { PersonalEventResponse, TabType, TimelineResponse } from '@/types/timeline';
 import { resolveApplicationYear } from '@study-abroad/shared';
+import { daysUntilSchoolCalendarDate } from '@/lib/utils/school-calendar-date';
 
 export type TimelineItemKind = 'school' | 'personal';
 export type UrgencyBucket = 'today' | 'week' | 'month' | 'later' | 'undated';
@@ -178,7 +179,7 @@ export function buildTimelineBoardModel(
 
   for (const timeline of timelines) {
     const effectiveDeadline = getSchoolEffectiveDeadline(timeline);
-    const daysUntil = daysUntilDate(effectiveDeadline, now);
+    const daysUntil = daysUntilSchoolCalendarDate(effectiveDeadline, now);
     const isTerminal = SCHOOL_ARCHIVE_STATUSES.has(timeline.status);
     const isOverdue = daysUntil !== null && daysUntil < 0;
     const displayTimeline =
@@ -234,15 +235,15 @@ export function buildTimelineBoardModel(
       todoItems.find((item) => item.kind === 'school' && item.id === a.id) ?? {
         id: a.id,
         kind: 'school',
-        daysUntil: daysUntilDate(a.deadline, now),
-        urgencyBucket: getUrgencyBucket(daysUntilDate(a.deadline, now)),
+        daysUntil: daysUntilSchoolCalendarDate(a.deadline, now),
+        urgencyBucket: getUrgencyBucket(daysUntilSchoolCalendarDate(a.deadline, now)),
         priority: a.priority,
       },
       todoItems.find((item) => item.kind === 'school' && item.id === b.id) ?? {
         id: b.id,
         kind: 'school',
-        daysUntil: daysUntilDate(b.deadline, now),
-        urgencyBucket: getUrgencyBucket(daysUntilDate(b.deadline, now)),
+        daysUntil: daysUntilSchoolCalendarDate(b.deadline, now),
+        urgencyBucket: getUrgencyBucket(daysUntilSchoolCalendarDate(b.deadline, now)),
         priority: b.priority,
       }
     )

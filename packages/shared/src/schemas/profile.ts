@@ -114,7 +114,7 @@ const TEST_TYPE_VALUES = [
 export function createTestScoreSchema(t: (key: string) => string) {
   return z.object({
     type: z.enum(TEST_TYPE_VALUES, {
-      required_error: t('validation.testTypeRequired'),
+      error: (issue) => (issue.input === undefined ? t('validation.testTypeRequired') : undefined),
     }),
     score: z.string().optional().default(''),
     testDate: z.string().optional(),
@@ -159,7 +159,7 @@ export function createActivitySchema(t: (key: string) => string) {
   return z.object({
     name: z.string().min(1, t('validation.nameRequired')).max(100, t('validation.nameMaxLength')),
     category: z.enum(ACTIVITY_CATEGORY_VALUES, {
-      required_error: t('validation.categoryRequired'),
+      error: (issue) => (issue.input === undefined ? t('validation.categoryRequired') : undefined),
     }),
     role: z.string().min(1, t('validation.roleRequired')).max(100),
     organization: z.string().max(100).optional(),
@@ -204,7 +204,7 @@ export function createAwardSchema(t: (key: string) => string) {
   return z.object({
     name: z.string().min(1, t('validation.nameRequired')).max(200),
     level: z.enum(AWARD_LEVEL_VALUES, {
-      required_error: t('validation.levelRequired'),
+      error: (issue) => (issue.input === undefined ? t('validation.levelRequired') : undefined),
     }),
     category: z.enum(AWARD_CATEGORY_VALUES).default(''),
     year: z.string().optional(),
@@ -231,7 +231,7 @@ const SEMESTER_OPTIONS = [
 export function createSemesterGpaSchema(t: (key: string) => string) {
   return z.object({
     semester: z.enum(SEMESTER_OPTIONS, {
-      required_error: t('validation.semesterRequired'),
+      error: (issue) => (issue.input === undefined ? t('validation.semesterRequired') : undefined),
     }),
     year: z.string().min(1, t('validation.yearRequired')),
     gpa: z.string().min(1, t('validation.gpaRequired')),
@@ -259,7 +259,8 @@ export function createRecommendationLetterSchema(t: (key: string) => string) {
     recommenderName: z.string().min(1, t('recLetter.validation.nameRequired')).max(200),
     recommenderEmail: z.string().max(200).optional().or(z.literal('')),
     recommenderRole: z.enum(RECOMMENDER_ROLE_VALUES, {
-      required_error: t('recLetter.validation.roleRequired'),
+      error: (issue) =>
+        issue.input === undefined ? t('recLetter.validation.roleRequired') : undefined,
     }),
     subject: z.string().max(200).optional(),
     status: z.enum(REC_LETTER_STATUS_VALUES).default('NOT_REQUESTED'),
@@ -289,7 +290,7 @@ export function createSubmitCaseSchema(t: (key: string) => string) {
     year: z.string().min(1),
     round: z.enum(CASE_ROUND_VALUES).default(''),
     result: z.enum(CASE_RESULT_VALUES, {
-      required_error: t('validation.resultRequired'),
+      error: (issue) => (issue.input === undefined ? t('validation.resultRequired') : undefined),
     }),
     major: z.string().max(200).optional(),
     gpaRange: z.string().optional(),

@@ -29,22 +29,35 @@ const WORKFLOW = '.github/workflows/ci.yml';
  * resolved version and produced a false "override not applied" finding. Package
  * entries end with a bare colon.)
  *
- * So this proof pins the three behaviours that are already right.
+ * The cases below exercise the lockfile, manifest and workflow rules.
  */
 export async function prove(): Promise<void> {
   expectClean(runGate(GATE));
 
-  // 1. A third zod major — the diamond dependency ADR-0021 exists to prevent.
+  // 1. Reintroducing Zod 3 violates the runtime pin in ADR-0023.
   // Seeded in the LOCKFILE, not package.json: the gate reads resolved versions,
   // so an override edit alone changes nothing it looks at.
   await withPatchedFile(
     LOCK,
     (s) =>
       s.replace(
-        /^ {2}zod@3\./m,
-        '  zod@5.0.0:\n    resolution: {integrity: sha512-seed}\n\n  zod@3.'
+        /^ {2}zod@4\./m,
+        '  zod@3.25.76:\n    resolution: {integrity: sha512-seed}\n\n  zod@4.'
       ),
     () => expectFired(runGate(GATE), 'zod')
+  );
+
+  // An unpatched minor in the allowed major and a stale workspace declaration
+  // must each fail independently.
+  await withPatchedFile(
+    LOCK,
+    (s) => s.replace(/^ {2}zod@4\.6\.6:$/m, '  zod@4.6.5:'),
+    () => expectFired(runGate(GATE), 'zod')
+  );
+  await withPatchedFile(
+    'apps/api/package.json',
+    (s) => s.replace('"zod": "4.6.6"', '"zod": "4.6.5"'),
+    () => expectFired(runGate(GATE), 'apps/api')
   );
 
   // 2. A runtime dependency at the workspace root. `pnpm deploy --legacy` links

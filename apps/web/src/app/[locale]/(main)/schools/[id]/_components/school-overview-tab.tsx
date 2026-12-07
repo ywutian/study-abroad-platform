@@ -2,7 +2,11 @@
 
 import type { ReactNode } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
-import { DATA_SOURCE_LABELS, type SchoolFieldSource } from '@study-abroad/shared';
+import {
+  DATA_SOURCE_LABELS,
+  resolveApplicationYear,
+  type SchoolFieldSource,
+} from '@study-abroad/shared';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { IconFrame, InlineIcon } from '@/components/ui/icon-frame';
@@ -24,11 +28,17 @@ import {
 } from 'lucide-react';
 import {
   getSchoolFieldSource,
+  getSchoolRetentionRate,
   isOfficialFieldSource,
   isPublicFieldSource,
   isSupplementalFieldSource,
 } from '@/components/features/schools/school-display-utils';
 import { TrustBadge } from '@/components/features/schools/TrustBadge';
+import { useHydrated } from '@/hooks/use-hydration';
+import {
+  daysUntilSchoolCalendarDate,
+  formatSchoolCalendarDate,
+} from '@/lib/utils/school-calendar-date';
 import { SchoolCommunityRatingCard } from './school-community-rating-card';
 import { SchoolRankingsPanel } from './school-rankings-panel';
 import type { SchoolDetail } from './types';
@@ -36,6 +46,7 @@ import { getSourceUrl } from './source-utils';
 
 interface SchoolOverviewTabProps {
   school: SchoolDetail;
+  initialNowMs: number;
 }
 
 function PercentBar({ value }: { value: number }) {
@@ -84,10 +95,10 @@ function EmptyCardState({ message }: { message: string }) {
 }
 
 type DeadlineKey = 'rea' | 'ea' | 'ed' | 'ed2' | 'rd';
-type DeadlineMap = Partial<Record<DeadlineKey, string>>;
 type DeadlineRow = {
   key: DeadlineKey;
   applicationDeadline: string;
+  isClosed?: boolean;
   decisionDate?: string;
   financialAidDeadline?: string;
   applicationFee?: number | null;
@@ -112,70 +123,55 @@ function normalizeDeadlineRound(round?: string | null): DeadlineKey | undefined 
   return undefined;
 }
 
-function formatDeadlineDate(value: string | null | undefined, locale: string): string | undefined {
-  if (!value) return undefined;
-
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return value;
-
-  return new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-US', {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  }).format(parsed);
-}
-
-function buildDeadlineMap(school: SchoolDetail, locale: string): DeadlineMap {
-  const deadlines: DeadlineMap = {};
-  const metadataDeadlines = school.metadata?.deadlines ?? {};
-
-  for (const key of DEADLINE_KEYS) {
-    const value = metadataDeadlines[key];
-    if (typeof value === 'string' && value.trim()) {
-      deadlines[key] = value.trim();
-    }
-  }
-
-  for (const deadline of school.deadlines ?? []) {
-    const key = normalizeDeadlineRound(deadline.round);
-    const value = formatDeadlineDate(deadline.applicationDeadline, locale);
-    if (key && value) {
-      deadlines[key] = value;
-    }
-  }
-
-  return deadlines;
-}
-
-function buildDeadlineRows(school: SchoolDetail, locale: string): DeadlineRow[] {
+function buildDeadlineRows(
+  school: SchoolDetail,
+  locale: string,
+  now: Date,
+  useLocalDay: boolean,
+  applicationYear: number,
+  applicationCycle: string
+): DeadlineRow[] {
   const rows = new Map<DeadlineKey, DeadlineRow>();
-  const metadataDeadlines = school.metadata?.deadlines ?? {};
+  const metadataCycle = school.metadata?.applicationCycle?.trim().replace(/\s*[-–]\s*/, '-');
 
-  for (const key of DEADLINE_KEYS) {
-    const value = metadataDeadlines[key];
-    if (typeof value === 'string' && value.trim()) {
-      rows.set(key, {
-        key,
-        applicationDeadline: value.trim(),
-      });
+  if (metadataCycle === applicationCycle) {
+    for (const key of DEADLINE_KEYS) {
+      const value = school.metadata?.deadlines?.[key];
+      if (typeof value === 'string' && value.trim()) {
+        rows.set(key, { key, applicationDeadline: value.trim() });
+      }
     }
   }
 
   for (const deadline of school.deadlines ?? []) {
     const key = normalizeDeadlineRound(deadline.round);
-    const applicationDeadline = formatDeadlineDate(deadline.applicationDeadline, locale);
-    if (!key || !applicationDeadline) continue;
+    if (!key || !deadline.applicationDeadline) continue;
+
+    const date = new Date(deadline.applicationDeadline);
+    if (Number.isNaN(date.getTime())) continue;
+
+    const entryYear =
+      deadline.year ??
+      resolveApplicationYear(
+        new Date(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate())
+      );
+    const applicationDeadline = formatSchoolCalendarDate(date, locale);
+    if (entryYear !== applicationYear || !applicationDeadline) continue;
 
     rows.set(key, {
       key,
       applicationDeadline,
-      decisionDate: formatDeadlineDate(deadline.decisionDate, locale),
-      financialAidDeadline: formatDeadlineDate(deadline.financialAidDeadline, locale),
+      isClosed: (daysUntilSchoolCalendarDate(date, now, useLocalDay) ?? 0) < 0,
+      decisionDate: formatSchoolCalendarDate(deadline.decisionDate, locale),
+      financialAidDeadline: formatSchoolCalendarDate(deadline.financialAidDeadline, locale),
       applicationFee: deadline.applicationFee,
     });
   }
 
-  return DEADLINE_KEYS.map((key) => rows.get(key)).filter(Boolean) as DeadlineRow[];
+  return DEADLINE_KEYS.flatMap((key) => {
+    const row = rows.get(key);
+    return row ? [row] : [];
+  });
 }
 
 function getFieldSourceUrl(source: SchoolFieldSource | undefined, school: SchoolDetail) {
@@ -322,14 +318,29 @@ function CampusDimensionCard({ dimension }: { dimension: CampusLifeDimension }) 
   );
 }
 
-export function SchoolOverviewTab({ school }: SchoolOverviewTabProps) {
+export function SchoolOverviewTab({ school, initialNowMs }: SchoolOverviewTabProps) {
   const t = useTranslations();
   const tc = useTranslations('common');
   const testingPolicyT = useTranslations('applicationAnalysis.policy.testing');
   const locale = useLocale();
 
-  const deadlines = buildDeadlineMap(school, locale);
-  const deadlineRows = buildDeadlineRows(school, locale);
+  const isHydrated = useHydrated();
+  const now = isHydrated ? new Date() : new Date(initialNowMs);
+  const cycleDate = isHydrated
+    ? now
+    : new Date(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const applicationYear = resolveApplicationYear(cycleDate);
+  const applicationCycle = `${applicationYear - 1}-${applicationYear}`;
+  const deadlineRows = buildDeadlineRows(
+    school,
+    locale,
+    now,
+    isHydrated,
+    applicationYear,
+    applicationCycle
+  );
+  const hasPublishedDeadlines =
+    !!school.deadlines?.length || Object.values(school.metadata?.deadlines ?? {}).some(Boolean);
 
   const fmtCurrency = (value?: number | null) =>
     value != null ? `$${value.toLocaleString()}` : tc('notAvailable');
@@ -738,13 +749,14 @@ export function SchoolOverviewTab({ school }: SchoolOverviewTabProps) {
         : t(`school.campusLifeOfficial.headlines.${dataDepth}`),
   };
 
+  const retentionRate = getSchoolRetentionRate(school);
   const supplementalMetricRows = [
     isSupplementalFieldSource(getSchoolFieldSource(school, 'retentionRate')) &&
-    school.retentionRate != null
+    retentionRate != null
       ? {
           label: t('school.retentionRate'),
-          value: `${Number(school.retentionRate).toFixed(0)}%`,
-          bar: Number(school.retentionRate),
+          value: `${retentionRate.toFixed(0)}%`,
+          bar: retentionRate,
           source: getSchoolFieldSource(school, 'retentionRate'),
         }
       : null,
@@ -938,7 +950,7 @@ export function SchoolOverviewTab({ school }: SchoolOverviewTabProps) {
               {t('school.deadlines.title')}
             </CardTitle>
             <CardDescription>
-              {school.metadata?.applicationCycle || '2025-2026'} {t('school.deadlines.cycle')}
+              {applicationCycle} {t('school.deadlines.cycle')}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -962,7 +974,12 @@ export function SchoolOverviewTab({ school }: SchoolOverviewTabProps) {
                         </Badge>
                         <span>{t(`school.deadlines.${deadline.key}`)}</span>
                       </div>
-                      <span className="font-semibold">{deadline.applicationDeadline}</span>
+                      <div className="flex min-w-0 flex-wrap items-center justify-end gap-2 text-right">
+                        <span className="font-semibold">{deadline.applicationDeadline}</span>
+                        {deadline.isClosed && (
+                          <Badge variant="secondary">{t('school.deadlines.closed')}</Badge>
+                        )}
+                      </div>
                     </div>
                     {(deadline.decisionDate ||
                       deadline.financialAidDeadline ||
@@ -989,9 +1006,15 @@ export function SchoolOverviewTab({ school }: SchoolOverviewTabProps) {
                   </div>
                 </div>
               ))
-            ) : Object.keys(deadlines).length === 0 ? (
-              <EmptyCardState message={t('school.deadlines.noData')} />
-            ) : null}
+            ) : (
+              <EmptyCardState
+                message={
+                  hasPublishedDeadlines
+                    ? t('school.deadlines.currentCycleUnavailable')
+                    : t('school.deadlines.noData')
+                }
+              />
+            )}
           </CardContent>
         </Card>
 

@@ -115,7 +115,7 @@ logs() {
 # 数据库迁移
 migrate() {
     log_info "执行数据库迁移..."
-    docker-compose -f docker-compose.prod.yml --env-file .env.production exec api npx prisma migrate deploy
+    docker-compose -f docker-compose.prod.yml --env-file .env.production exec api ./node_modules/.bin/prisma migrate deploy
 }
 
 # 数据库备份

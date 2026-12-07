@@ -1,14 +1,36 @@
 #!/bin/sh
 set -e
 
+PRISMA=./node_modules/.bin/prisma
+if [ ! -x "$PRISMA" ]; then
+  echo "ERROR: Local Prisma CLI missing. Install the pinned dependencies before migrating." >&2
+  exit 1
+fi
+
+# Require the compiled assertion in the image before making database changes.
+# Developers with installed dependencies can run the source locally.
+assertion=./prisma/check-seed-result-assertions.js
+assertion_runner=node
+if [ ! -f "$assertion" ]; then
+  if [ "${NODE_ENV:-}" != production ] &&
+    [ -x ./node_modules/.bin/tsx ] &&
+    [ -f ./prisma/check-seed-result-assertions.ts ]; then
+    assertion=./prisma/check-seed-result-assertions.ts
+    assertion_runner=./node_modules/.bin/tsx
+  else
+    echo "ERROR: $assertion missing. Add it to the Dockerfile tsc compile list." >&2
+    exit 42
+  fi
+fi
+
 echo "=== Prisma Migrate Deploy ==="
 echo "Timestamp: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
 # Show current migration status (informational, non-blocking)
-npx prisma migrate status --schema=./prisma/schema.prisma 2>&1 || true
+"$PRISMA" migrate status --schema=./prisma/schema.prisma 2>&1 || true
 
 # Apply pending migrations (exits non-zero on failure)
-npx prisma migrate deploy --schema=./prisma/schema.prisma
+"$PRISMA" migrate deploy --schema=./prisma/schema.prisma
 
 echo "=== Migration Complete ==="
 
@@ -21,7 +43,7 @@ echo "=== Migration Complete ==="
 #
 # Exception — SEED_FAIL_HARD_LABELS. These are the user-visible empty-page
 # seeds (exam calendar, forum chips, Tindermatch pools, competition editions,
-# testingPolicy). A throw or a missing .js used to print WARNING and leave
+# testingPolicy, and verified application deadlines). A throw or a missing .js used to print WARNING and leave
 # the Cloud Run job green. They now fail the migrate job (exit 1). Do NOT
 # dump the other ~20 seeds into this list — rankings scrapers and similar
 # are still intentionally non-fatal.
@@ -39,7 +61,7 @@ echo "=== Migration Complete ==="
 # Space-padded so `case` can match whole labels. Keep in sync with
 # FAIL_HARD_SEED_LABELS in prisma/check-seed-result-assertions.ts
 # (that file's --self-check / default mode verifies this list).
-SEED_FAIL_HARD_LABELS=" testing-policy global-events competitions competition-data match-pools forum-communities "
+SEED_FAIL_HARD_LABELS=" testing-policy global-events competitions competition-data match-pools forum-communities verified-fall-2027-deadlines "
 
 seed_is_fail_hard() {
   case "$SEED_FAIL_HARD_LABELS" in
@@ -149,6 +171,11 @@ run_seed "audit-corrections" ./prisma/seed-audit-corrections-2026-05-31.js
 run_seed "instate-rates" ./prisma/seed-instate-rate-2026-05-31.js
 run_seed "testing-policy" ./prisma/seed-testing-policy-2026-07-25.js
 
+# Only the two schools whose 2027-entry deadlines were rechecked. Supplying the
+# names keeps the tentative full-season catalog out of the production seed.
+run_seed "verified-fall-2027-deadlines" ./prisma/seed-deadlines-2026-2027.js \
+  --school "Stanford University" --school "Massachusetts Institute of Technology"
+
 # 18. Standardized-test calendar — GlobalEvent rows (SAT / ACT / AP dates
 #     read off the official College Board / ACT pages). GlobalEvent had no
 #     seed at all before this, which is why /timeline rendered an empty page
@@ -192,16 +219,5 @@ echo "=== All Seed Steps Complete ==="
 # — GlobalEvent future dates, official ForumCommunity, match-pool entries,
 # CompetitionEdition, testingPolicy REQUIRED — same exit 42 on a miss.
 #
-# The compiled .js is produced by the Dockerfile tsc pass 2. Local runs that
-# only have the .ts (no image build) fall back to tsx.
-# ----------------------------------------------------------------------------
 echo "=== Sanity check: seed result assertions ==="
-if [ -f ./prisma/check-seed-result-assertions.js ]; then
-  node ./prisma/check-seed-result-assertions.js --db
-elif [ -f ./prisma/check-seed-result-assertions.ts ]; then
-  npx tsx ./prisma/check-seed-result-assertions.ts --db
-else
-  echo "ERROR: prisma/check-seed-result-assertions.js missing from the image."
-  echo "       Add it to the Dockerfile tsc compile list."
-  exit 42
-fi
+"$assertion_runner" "$assertion" --db

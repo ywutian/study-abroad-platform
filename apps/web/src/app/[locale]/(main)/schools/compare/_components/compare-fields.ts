@@ -1,5 +1,7 @@
 import type { useTranslations } from 'next-intl';
+import { getSchoolRetentionRate } from '@/components/features/schools/school-display-utils';
 import { formatAcceptanceRate } from '@/lib/utils';
+import { normalizeRankingSource } from '@/lib/utils/ranking';
 import type { CompareField } from './types';
 
 // Field grouping for category headers
@@ -22,13 +24,6 @@ export function buildFields(
   t: ReturnType<typeof useTranslations>,
   testingPolicyT: ReturnType<typeof useTranslations>
 ): CompareField[] {
-  const pct = (_v: number | string | null | undefined) => {
-    if (_v == null) return '-';
-    const n = typeof _v === 'string' ? parseFloat(_v) : _v;
-    if (Number.isNaN(n)) return '-';
-    return `${(n * 100).toFixed(1)}%`;
-  };
-
   const rawPct = (_v: number | string | null | undefined) => {
     if (_v == null) return '-';
     const n = typeof _v === 'string' ? parseFloat(_v) : _v;
@@ -83,7 +78,18 @@ export function buildFields(
     {
       key: 'qsRank',
       labelKey: 'fields.qsRank',
-      getValue: (s) => s.qsRank,
+      getValue: (s) => {
+        const worldRank = (s.rankings ?? [])
+          .filter(
+            ({ source, list, rank }) =>
+              normalizeRankingSource(source) === 'QS' &&
+              list === 'QS_WORLD' &&
+              Number.isFinite(rank) &&
+              rank > 0
+          )
+          .sort((a, b) => b.year - a.year || a.rank - b.rank)[0];
+        return worldRank?.rank ?? s.qsRank;
+      },
       format: rank,
       best: 'lower',
     },
@@ -193,14 +199,14 @@ export function buildFields(
       key: 'graduationRate',
       labelKey: 'fields.graduationRate',
       getValue: (s) => s.graduationRate,
-      format: pct,
+      format: rawPct,
       best: 'higher',
     },
     {
       key: 'retentionRate',
       labelKey: 'fields.retentionRate',
-      getValue: (s) => s.retentionRate,
-      format: pct,
+      getValue: getSchoolRetentionRate,
+      format: rawPct,
       best: 'higher',
     },
     // Campus

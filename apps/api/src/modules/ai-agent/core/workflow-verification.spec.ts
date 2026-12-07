@@ -7,6 +7,25 @@ import {
 import type { ConversationState } from '../types';
 
 describe('Verification fails unknown, never silently passes', () => {
+  it('rejects a six-claim batch before reading claim details', () => {
+    const fact = { claim: 'Rank 25', schoolName: 'Synthetic', field: 'rank' };
+    const readClaim = jest.fn(() => fact.claim);
+    const observedFact = {
+      ...fact,
+      get claim() {
+        return readClaim();
+      },
+    };
+    expect(parseVerificationFacts({ facts: [observedFact] })).toEqual([fact]);
+    expect(readClaim).toHaveBeenCalled();
+    readClaim.mockClear();
+    expect(
+      parseVerificationFacts({
+        facts: [observedFact, fact, fact, fact, fact, fact],
+      }),
+    ).toBeUndefined();
+    expect(readClaim).not.toHaveBeenCalled();
+  });
   it.each([
     ['lookup_failed', { success: false }],
     ['field_missing', { success: true, result: {} }],
