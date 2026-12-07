@@ -71,7 +71,7 @@ async function startFreshTour(onSkip = vi.fn()) {
     const { registerTour, startTour, hasCompletedTour, isActive } = useTour();
     useEffect(() => {
       registerTour({ id: freshTour, steps: [], onSkip });
-    }, [registerTour]);
+    }, [registerTour, onSkip]);
     useEffect(() => {
       if (hasCompletedTour(freshTour)) return;
       const timer = setTimeout(() => startTour(freshTour), 300);

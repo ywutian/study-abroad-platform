@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useCallback, useState, useEffect } from 'react';
+import React, { createContext, useContext, useCallback, useRef, useState, useEffect } from 'react';
 import { useTranslations } from 'next-intl';
 import { driver, Driver, DriveStep, Config } from 'driver.js';
 import 'driver.js/dist/driver.css';
@@ -37,7 +37,7 @@ export function TourProvider({ children }: { children: React.ReactNode }) {
   const t = useTranslations('tour');
   const [tours, setTours] = useState<Map<string, TourConfig>>(new Map());
   const [currentTourId, setCurrentTourId] = useState<string | null>(null);
-  const [driverInstance, setDriverInstance] = useState<Driver | null>(null);
+  const driverRef = useRef<Driver | null>(null);
   const [completedTours, setCompletedTours] = useState<Set<string>>(new Set());
 
   // 加载已完成的 tours (SSR-safe)
@@ -103,11 +103,9 @@ export function TourProvider({ children }: { children: React.ReactNode }) {
   // Cleanup driver instance on unmount to prevent memory leaks
   useEffect(() => {
     return () => {
-      if (driverInstance) {
-        driverInstance.destroy();
-      }
+      driverRef.current?.destroy();
     };
-  }, [driverInstance]);
+  }, []);
 
   // 启动 tour
   const startTour = useCallback(
@@ -116,9 +114,7 @@ export function TourProvider({ children }: { children: React.ReactNode }) {
       if (!tour) return;
 
       // 清理旧实例
-      if (driverInstance) {
-        driverInstance.destroy();
-      }
+      driverRef.current?.destroy();
 
       const driverConfig: Config = {
         showProgress: true,
@@ -134,21 +130,24 @@ export function TourProvider({ children }: { children: React.ReactNode }) {
         doneBtnText: t('done'),
         steps: tour.steps,
         onDestroyed: () => {
+          if (driverRef.current !== newDriver) return;
+          driverRef.current = null;
           setCurrentTourId(null);
           markTourComplete(tourId);
           tour.onComplete?.();
         },
         onCloseClick: () => {
           tour.onSkip?.();
+          if (driverRef.current === newDriver) newDriver.destroy();
         },
       };
 
       const newDriver = driver(driverConfig);
-      setDriverInstance(newDriver);
+      driverRef.current = newDriver;
       setCurrentTourId(tourId);
       newDriver.drive();
     },
-    [tours, driverInstance, markTourComplete, t]
+    [tours, markTourComplete, t]
   );
 
   return (
