@@ -190,16 +190,8 @@ export function useEssayManager(
     },
   });
 
-  const updateMutation = useMutation({
-    mutationFn: ({
-      id,
-      data,
-    }: {
-      id: string;
-      data: { title: string; prompt?: string; content: string; essayPromptId?: string };
-      silent?: boolean;
-    }) => apiClient.put<Essay>(profileRoutes.essay(id), data),
-    onSuccess: async (updatedEssay, variables) => {
+  const commitEssay = useCallback(
+    async (updatedEssay: Essay) => {
       // Cancel any older list response before committing the confirmed update.
       await queryClient.cancelQueries({ queryKey: ['essays'] });
       queryClient.setQueryData<Essay[]>(['essays'], (current) => {
@@ -214,6 +206,21 @@ export function useEssayManager(
       setSelectedEssay((selected) =>
         selected?.id === updatedEssay.id ? { ...selected, ...updatedEssay } : selected
       );
+    },
+    [queryClient]
+  );
+
+  const updateMutation = useMutation({
+    mutationFn: ({
+      id,
+      data,
+    }: {
+      id: string;
+      data: { title: string; prompt?: string; content: string; essayPromptId?: string };
+      silent?: boolean;
+    }) => apiClient.put<Essay>(profileRoutes.essay(id), data),
+    onSuccess: async (updatedEssay, variables) => {
+      await commitEssay(updatedEssay);
       if (!variables.silent) {
         queryClient.invalidateQueries({ queryKey: ['essays'] });
         setIsFormOpen(false);
@@ -226,11 +233,15 @@ export function useEssayManager(
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => apiClient.delete(profileRoutes.essay(id)),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['essays'] });
+    onSuccess: async (_result, id) => {
+      // @cache-invalidation-allowed: remove the deleted row from the essay list cache directly.
+      await queryClient.cancelQueries({ queryKey: ['essays'] });
+      const remaining = queryClient.setQueryData<Essay[]>(['essays'], (current) =>
+        current?.filter((essay) => essay.id !== id)
+      );
+      setSelectedEssay((selected) => (selected?.id === id ? (remaining?.[0] ?? null) : selected));
       setIsDeleteOpen(false);
       setEssayToDelete(null);
-      if (selectedEssay?.id === essayToDelete) setSelectedEssay(null);
       toast.success(t('essays.toast.deleted'));
     },
   });
@@ -431,6 +442,7 @@ export function useEssayManager(
     handleEdit,
     handleDelete,
     handleSubmit,
+    commitEssay,
     saveEssay,
     isSaving: createMutation.isPending || updateMutation.isPending,
     isDeleting: deleteMutation.isPending,

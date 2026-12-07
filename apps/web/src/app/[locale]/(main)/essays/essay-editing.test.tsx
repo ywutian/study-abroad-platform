@@ -20,6 +20,7 @@ vi.mock('@/lib/i18n/navigation', () => ({
 }));
 
 vi.mock('next/navigation', () => ({
+  useRouter: () => route,
   useSearchParams: () => new URLSearchParams(),
 }));
 
