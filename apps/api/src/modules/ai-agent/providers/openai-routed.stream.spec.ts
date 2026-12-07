@@ -159,36 +159,42 @@ describe('Routed OpenAI transport', () => {
       'invalid second call',
       [{ agent: 'essay', task: 'Review draft' }, { agent: 'school' }],
     ],
-  ] as const)('withholds the whole delegation batch for %s', async (_case, argumentsList) => {
-    const tail = events(true).slice(-3);
-    fetchMock.mockResolvedValue(response([
-      payload({
-        tool_calls: argumentsList.map((args, index) => ({
-          index,
-          id: `call_${index}`,
-          type: 'function',
-          function: {
-            name: ToolName.DELEGATE_TO_AGENT,
-            arguments: JSON.stringify(args),
-          },
-        })),
-      }),
-      ...tail,
-    ]));
-    const emitted: LLMStreamChunk[] = [];
-    const consume = async () => {
-      for await (const chunk of provider.chatStream({
-        ...request,
-        tools: getTools([ToolName.DELEGATE_TO_AGENT]),
-      })) emitted.push(chunk);
-    };
-    const failure: unknown = await consume().catch((error: unknown) => error);
-    expect(emitted).toEqual([]);
-    expect(failure).toMatchObject({
-      code: LLMErrorCode.INVALID_RESPONSE,
-      retryable: false,
-    });
-  });
+  ] as const)(
+    'withholds the whole delegation batch for %s',
+    async (_case, argumentsList) => {
+      const tail = events(true).slice(-3);
+      fetchMock.mockResolvedValue(
+        response([
+          payload({
+            tool_calls: argumentsList.map((args, index) => ({
+              index,
+              id: `call_${index}`,
+              type: 'function',
+              function: {
+                name: ToolName.DELEGATE_TO_AGENT,
+                arguments: JSON.stringify(args),
+              },
+            })),
+          }),
+          ...tail,
+        ]),
+      );
+      const emitted: LLMStreamChunk[] = [];
+      const consume = async () => {
+        for await (const chunk of provider.chatStream({
+          ...request,
+          tools: getTools([ToolName.DELEGATE_TO_AGENT]),
+        }))
+          emitted.push(chunk);
+      };
+      const failure: unknown = await consume().catch((error: unknown) => error);
+      expect(emitted).toEqual([]);
+      expect(failure).toMatchObject({
+        code: LLMErrorCode.INVALID_RESPONSE,
+        retryable: false,
+      });
+    },
+  );
 
   it.each([undefined, 'gpt-5.5'])(
     'blocks absent or swapped model %s before streaming content',

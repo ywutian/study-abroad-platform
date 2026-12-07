@@ -173,7 +173,9 @@ export class OpenAIRoutedStream {
       try {
         const args = object(JSON.parse(entry.args));
         // Request definitions carry the same JSON Schema sent to the provider.
-        const validate = validator.getValidator(tool.parameters as JsonSchemaType);
+        const validate = validator.getValidator(
+          tool.parameters as JsonSchemaType,
+        );
         if (validate(args).valid) {
           return { id: entry.id, name: entry.name, arguments: args };
         }
