@@ -162,7 +162,11 @@ export function observeReact185(page: Page, report: ReturnType<typeof createSmok
 }
 
 export function chatDisplayPrefix(answer: string) {
-  return answer.replace(/[*_`~]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24);
+  return answer
+    .replace(/[*_`~]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 24);
 }
 
 export function observeChat(page: Page) {
