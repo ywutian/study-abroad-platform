@@ -224,11 +224,9 @@
     },
     "auditConfig": {
       "ignoreGhsas": [
-        "GHSA-fx2h-pf6j-xcff",
         "GHSA-mh99-v99m-4gvg",
         "GHSA-5p2g-fcmc-qvqq",
         "GHSA-w3rx-r6r6-pgpr",
-        "GHSA-jmr9-qjv8-65gv",
         "GHSA-9239-v992-p74f",
         "GHSA-xm6h-2993-3ch9",
         "GHSA-9hmx-4f52-v64x",
