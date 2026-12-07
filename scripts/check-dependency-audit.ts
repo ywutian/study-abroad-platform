@@ -6,8 +6,7 @@
  * (410 — "This endpoint is being retired. Use the bulk advisory endpoint
  * instead."). The fix lives in pnpm v11 (rewires the audit client to the
  * new bulk endpoint — see pnpm/pnpm#11268), but v11 requires Node >=22.13.
- * This repo deliberately pins Node 20.x (anti-churn playbook) — not worth
- * a Node major bump just to unbreak an audit command.
+ * Keep the existing OSV gate independent of package-manager audit transport.
  *
  * This script replaces `pnpm audit --audit-level=high` with `osv-scanner`
  * (Google's OSV.dev-backed scanner), reading pnpm-lock.yaml directly — no

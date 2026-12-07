@@ -1,7 +1,7 @@
 # ============================================
 # Stage 1: Build
 # ============================================
-FROM node:20-alpine AS builder
+FROM node:24-alpine AS builder
 
 # Install pnpm and openssl (upgrade the base libs to stay off the Trivy HIGH CVE list)
 RUN corepack enable && corepack prepare pnpm@10.22.0 --activate
@@ -113,7 +113,7 @@ RUN cp -r /app/packages/shared/dist /prod/node_modules/@study-abroad/shared/dist
 # ============================================
 # Stage 2: Production Runner
 # ============================================
-FROM node:20-alpine AS runner
+FROM node:24-alpine AS runner
 
 # Install openssl for Prisma — `--upgrade` bumps the base image's already-installed
 # libcrypto3/libssl3/openssl past CVE-2026-14456 (fixed 3.5.8-r0).
@@ -122,26 +122,8 @@ FROM node:20-alpine AS runner
 RUN apk add --no-cache --upgrade \
     'openssl>=3.5.8-r0' 'libcrypto3>=3.5.8-r0' 'libssl3>=3.5.8-r0'
 
-# Upgrade the base image's own bundled npm, for the same reason as the apk line
-# above: it ships in the scanned image. node:20-alpine bundles npm 10, whose
-# vendored copies of tar (6.2.1) and brace-expansion (2.0.1) carry
-# CVE-2026-59873 (CRITICAL), CVE-2026-59874 and CVE-2026-13149, and whose
-# sigstore (2.3.1) carries CVE-2026-48815. None are reachable — the runtime is
-# `node dist/main.js` and npm never installs anything in the container — but
-# they are also trivially removable, and silencing four unreachable-but-fixable
-# findings would have meant four permanent .trivyignore entries: the fix for all
-# of them is in npm 11, and Node 20 stays on the npm 10 line, so the "will clear
-# itself when the base image bumps npm" trigger written on the old sigstore
-# entry could never actually fire while engines.node is pinned to 20.x.
-#
-# npm 11 requires Node ^20.17.0; this base is 20.19.x. If that ever stops
-# holding, this line fails at build time rather than at deploy time. Pin npm so
-# rebuilding the same commit is deterministic. npm 11.19.0 still bundles
-# tar 7.5.19 (CVE-2026-73566); replace that nested runtime dependency with the
-# patched 7.5.22 release instead of suppressing the image scanner finding.
-#
-# npm itself must stay: migrate.sh runs `npx prisma migrate deploy` as a Cloud
-# Run Job from this image.
+# Pin the migration job's npm toolchain and patched nested tar dependency.
+# Keep npm available because migrate.sh invokes Prisma through npx.
 RUN npm install -g npm@11.19.0 && \
     mkdir -p /tmp/npm-tar && \
     npm pack tar@7.5.22 --pack-destination /tmp/npm-tar >/dev/null && \
