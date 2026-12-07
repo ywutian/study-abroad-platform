@@ -16,6 +16,7 @@ COPY apps/api/package.json ./apps/api/
 COPY apps/web/package.json ./apps/web/
 COPY apps/mobile/package.json ./apps/mobile/
 COPY packages/ ./packages/
+COPY patches/ ./patches/
 
 # Install all dependencies
 RUN pnpm install --frozen-lockfile
@@ -123,17 +124,10 @@ FROM node:24-alpine AS runner
 RUN apk add --no-cache --upgrade \
     'openssl>=3.5.8-r0' 'libcrypto3>=3.5.8-r0' 'libssl3>=3.5.8-r0'
 
-# Pin the migration job's npm toolchain and patched nested tar dependency.
-# Keep npm available because migrate.sh invokes Prisma through npx.
-RUN npm install -g npm@11.19.0 && \
-    mkdir -p /tmp/npm-tar && \
-    npm pack tar@7.5.22 --pack-destination /tmp/npm-tar >/dev/null && \
-    rm -rf /usr/local/lib/node_modules/npm/node_modules/tar && \
-    mkdir -p /usr/local/lib/node_modules/npm/node_modules/tar && \
-    tar -xzf /tmp/npm-tar/tar-7.5.22.tgz \
-      -C /usr/local/lib/node_modules/npm/node_modules/tar \
-      --strip-components=1 && \
-    rm -rf /tmp/npm-tar
+# Migrations use the pinned local Prisma CLI. Retain the Node runtime without
+# the package manager and its bundled archive tooling in the deployed image.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
+ENV NODE_ENV=production
 
 # Create non-root user for security
 RUN addgroup --system --gid 1001 nodejs && \

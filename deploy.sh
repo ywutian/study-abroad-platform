@@ -79,7 +79,7 @@ start() {
     sleep 5
     
     log_info "运行数据库迁移..."
-    docker compose exec api npx prisma migrate deploy
+    docker compose exec api ./node_modules/.bin/prisma migrate deploy
     
     log_success "服务启动完成！"
     echo ""
@@ -118,7 +118,7 @@ restart() {
 # 数据库操作
 db_seed() {
     log_info "运行数据库种子..."
-    docker compose exec api npx prisma db seed
+    docker compose exec api ./node_modules/.bin/prisma db seed
     log_success "数据库种子完成"
 }
 
@@ -127,7 +127,7 @@ db_reset() {
     read -p "确定继续? (y/N) " -n 1 -r
     echo
     if [[ $REPLY =~ ^[Yy]$ ]]; then
-        docker compose exec api npx prisma migrate reset --force
+        docker compose exec api ./node_modules/.bin/prisma migrate reset --force
         log_success "数据库已重置"
     fi
 }
