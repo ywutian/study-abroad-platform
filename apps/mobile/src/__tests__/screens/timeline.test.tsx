@@ -95,8 +95,13 @@ function renderWithProviders(ui: React.ReactElement) {
 
 describe('TimelinePage', () => {
   beforeEach(() => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-10-01T12:00:00.000Z'));
     jest.clearAllMocks();
     (apiClient.get as jest.Mock).mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
   });
 
   it('renders without crashing', () => {
