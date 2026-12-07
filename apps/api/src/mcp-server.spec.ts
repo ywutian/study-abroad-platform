@@ -13,12 +13,17 @@ describe('mcp-server helpers', () => {
   it('passes top-level arguments through SDK validation and dispatch', async () => {
     const server = new McpServer({ name: 'school-tools', version: '1' });
     const client = new Client({ name: 'test-client', version: '1' });
-    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const [clientTransport, serverTransport] =
+      InMemoryTransport.createLinkedPair();
     const receive = jest.fn();
-    server.registerTool('search_schools', { inputSchema: MCP_TOOL_INPUT_SCHEMA }, (args) => {
-      receive(normalizeMcpArguments(args));
-      return { content: [{ type: 'text', text: 'OK' }] };
-    });
+    server.registerTool(
+      'search_schools',
+      { inputSchema: MCP_TOOL_INPUT_SCHEMA },
+      (args) => {
+        receive(normalizeMcpArguments(args));
+        return { content: [{ type: 'text', text: 'OK' }] };
+      },
+    );
     try {
       await server.connect(serverTransport);
       await client.connect(clientTransport);

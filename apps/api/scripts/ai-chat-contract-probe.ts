@@ -253,8 +253,16 @@ async function main() {
               toolChoice: 'none',
               messages: [
                 ...request.messages,
-                { role: 'assistant', content: result.content, toolCalls: result.toolCalls },
-                { role: 'tool', toolCallId: result.toolCalls[0].id, content: 'synthetic-echo-ok' },
+                {
+                  role: 'assistant',
+                  content: result.content,
+                  toolCalls: result.toolCalls,
+                },
+                {
+                  role: 'tool',
+                  toolCallId: result.toolCalls[0].id,
+                  content: 'synthetic-echo-ok',
+                },
                 { role: 'user', content: 'Now reply exactly OK.' },
               ],
             });

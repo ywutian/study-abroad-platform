@@ -114,8 +114,7 @@ const TEST_TYPE_VALUES = [
 export function createTestScoreSchema(t: (key: string) => string) {
   return z.object({
     type: z.enum(TEST_TYPE_VALUES, {
-      error: (issue) =>
-        issue.input === undefined ? t('validation.testTypeRequired') : undefined,
+      error: (issue) => (issue.input === undefined ? t('validation.testTypeRequired') : undefined),
     }),
     score: z.string().optional().default(''),
     testDate: z.string().optional(),
@@ -160,8 +159,7 @@ export function createActivitySchema(t: (key: string) => string) {
   return z.object({
     name: z.string().min(1, t('validation.nameRequired')).max(100, t('validation.nameMaxLength')),
     category: z.enum(ACTIVITY_CATEGORY_VALUES, {
-      error: (issue) =>
-        issue.input === undefined ? t('validation.categoryRequired') : undefined,
+      error: (issue) => (issue.input === undefined ? t('validation.categoryRequired') : undefined),
     }),
     role: z.string().min(1, t('validation.roleRequired')).max(100),
     organization: z.string().max(100).optional(),
@@ -206,8 +204,7 @@ export function createAwardSchema(t: (key: string) => string) {
   return z.object({
     name: z.string().min(1, t('validation.nameRequired')).max(200),
     level: z.enum(AWARD_LEVEL_VALUES, {
-      error: (issue) =>
-        issue.input === undefined ? t('validation.levelRequired') : undefined,
+      error: (issue) => (issue.input === undefined ? t('validation.levelRequired') : undefined),
     }),
     category: z.enum(AWARD_CATEGORY_VALUES).default(''),
     year: z.string().optional(),
@@ -234,8 +231,7 @@ const SEMESTER_OPTIONS = [
 export function createSemesterGpaSchema(t: (key: string) => string) {
   return z.object({
     semester: z.enum(SEMESTER_OPTIONS, {
-      error: (issue) =>
-        issue.input === undefined ? t('validation.semesterRequired') : undefined,
+      error: (issue) => (issue.input === undefined ? t('validation.semesterRequired') : undefined),
     }),
     year: z.string().min(1, t('validation.yearRequired')),
     gpa: z.string().min(1, t('validation.gpaRequired')),
@@ -294,8 +290,7 @@ export function createSubmitCaseSchema(t: (key: string) => string) {
     year: z.string().min(1),
     round: z.enum(CASE_ROUND_VALUES).default(''),
     result: z.enum(CASE_RESULT_VALUES, {
-      error: (issue) =>
-        issue.input === undefined ? t('validation.resultRequired') : undefined,
+      error: (issue) => (issue.input === undefined ? t('validation.resultRequired') : undefined),
     }),
     major: z.string().max(200).optional(),
     gpaRange: z.string().optional(),
