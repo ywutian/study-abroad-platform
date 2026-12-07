@@ -18,4 +18,4 @@ Pin the deployment toolchain to Node 24. The frozen lockfile, immutable workflow
 
 ## Verification
 
-The dependency guard rejects a lockfile that reintroduces Zod 3. The workflow verification test checks the five-claim boundary before reading any claim details in an over-limit batch. The release also requires frozen installation, the dependency audit, shared compilation, API and web checks, and validation through the form and provider integrations.
+The dependency guard compares the root override, all three direct dependency declarations and the resolved lockfile versions to 4.6.6. The workflow verification test checks the five-claim boundary before reading any claim details in an over-limit batch. The release also requires frozen installation, the dependency audit, shared compilation, API and web checks, and validation through the form and provider integrations.

@@ -26,10 +26,12 @@ import * as path from 'path';
 
 const ROOT = path.resolve(__dirname, '..');
 const LOCKFILE = path.join(ROOT, 'pnpm-lock.yaml');
+const VALIDATION_RELEASE = '4.6.6';
 
 interface Pin {
   /** The exact set of major versions allowed to coexist in the lockfile. */
   allowedMajors: number[];
+  exactVersion?: string;
   /** Why this set — shown on failure so the next person doesn't relitigate. */
   reason: string;
 }
@@ -37,6 +39,7 @@ interface Pin {
 const PINS: Record<string, Pin> = {
   zod: {
     allowedMajors: [4],
+    exactVersion: VALIDATION_RELEASE,
     reason:
       'ADR-0023 pins runtime, tests and tooling to the patched Zod 4 line. ' +
       'Zod 3 is affected by GHSA-mrhx-c7xc-m3w5.',
@@ -122,6 +125,16 @@ function checkRootManifest(): string[] {
     dependencies?: Record<string, string>;
     pnpm?: { overrides?: Record<string, string> };
   };
+
+  if (manifest.pnpm?.overrides?.zod !== VALIDATION_RELEASE) {
+    errors.push(`Root pnpm.overrides.zod must pin ${VALIDATION_RELEASE} (ADR-0023).`);
+  }
+  for (const workspace of ['apps/api', 'apps/web', 'packages/shared']) {
+    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, workspace, 'package.json'), 'utf8'));
+    if (pkg.dependencies?.zod !== VALIDATION_RELEASE) {
+      errors.push(`${workspace} must declare zod ${VALIDATION_RELEASE} (ADR-0023).`);
+    }
+  }
 
   const rootDeps = Object.keys(manifest.dependencies ?? {});
   if (rootDeps.length > 0) {
@@ -225,6 +238,9 @@ function main(): void {
       errors.push(`\`${name}\` is pinned but not present in the lockfile — did a guard go stale?`);
       continue;
     }
+    if (pin.exactVersion && versions.some((version) => version !== pin.exactVersion)) {
+      errors.push(`${name} must resolve to ${pin.exactVersion}. Found ${versions.join(', ')}.`);
+    }
     const majors = [...new Set(versions.map((v) => Number(v.split('.')[0])))].sort((a, b) => a - b);
     const allowed = [...pin.allowedMajors].sort((a, b) => a - b);
     const unexpected = majors.filter((m) => !allowed.includes(m));
@@ -258,7 +274,7 @@ function main(): void {
     process.exit(1);
   }
   const summary = Object.keys(PINS)
-    .map((n) => `${n} {${PINS[n].allowedMajors.join(',')}}`)
+    .map((n) => `${n} {${PINS[n].exactVersion ?? PINS[n].allowedMajors.join(',')}}`)
     .join(', ');
   console.log(`✅ Dependency and GitHub Action pins hold: ${summary}`);
 }
