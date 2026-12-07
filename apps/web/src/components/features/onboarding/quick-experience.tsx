@@ -21,7 +21,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { profileRoutes } from '@study-abroad/shared';
+import { GRADES, profileRoutes } from '@study-abroad/shared';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -44,6 +44,7 @@ import {
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { apiClient } from '@/lib/api';
+import { getLocalizedName } from '@/lib/i18n/locale-utils';
 import { cn, getSchoolName } from '@/lib/utils';
 import { useSchoolSearch } from '@/hooks/use-school-search';
 import type { SchoolSearchItem } from '@/components/features/prediction/types';
@@ -70,8 +71,6 @@ type ActivityDraft = {
   category: string;
   role: string;
   description: string;
-  hoursPerWeek: string;
-  weeksPerYear: string;
 };
 
 type AwardDraft = {
@@ -106,8 +105,6 @@ const emptyActivity = (): ActivityDraft => ({
   category: 'LEADERSHIP',
   role: '',
   description: '',
-  hoursPerWeek: '',
-  weeksPerYear: '',
 });
 
 const emptyAward = (): AwardDraft => ({
@@ -126,6 +123,7 @@ const steps = [
 ] as const;
 
 function toNumber(value: string) {
+  if (!value.trim()) return undefined;
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : undefined;
 }
@@ -213,8 +211,6 @@ export function QuickExperience() {
             category: activity.category,
             role: activity.role.trim(),
             description: compactText(activity.description),
-            hoursPerWeek: toNumber(activity.hoursPerWeek),
-            weeksPerYear: toNumber(activity.weeksPerYear),
           })),
         awards: awards
           .filter((award) => award.name.trim())
@@ -365,13 +361,13 @@ export function QuickExperience() {
                       value={profile.grade}
                       onValueChange={(value) => updateProfile('grade', value)}
                     >
-                      <SelectTrigger>
+                      <SelectTrigger aria-label={t('fields.grade')}>
                         <SelectValue placeholder={t('placeholders.grade')} />
                       </SelectTrigger>
                       <SelectContent>
-                        {['FRESHMAN', 'SOPHOMORE', 'JUNIOR', 'SENIOR', 'GAP_YEAR'].map((value) => (
+                        {Object.entries(GRADES).map(([value, grade]) => (
                           <SelectItem key={value} value={value}>
-                            {t(`grades.${value}`)}
+                            {getLocalizedName(grade.labelZh, grade.label, locale)}
                           </SelectItem>
                         ))}
                       </SelectContent>

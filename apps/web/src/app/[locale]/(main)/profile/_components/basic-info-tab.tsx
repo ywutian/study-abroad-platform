@@ -1,6 +1,7 @@
 'use client';
 
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import { GRADES } from '@study-abroad/shared';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import {
@@ -12,7 +13,8 @@ import {
 } from '@/components/ui/select';
 import { FormField, FormItem, FormLabel, FormControl, FormMessage } from '@/components/ui/form';
 import { User } from 'lucide-react';
-import { GRADES, BUDGET_TIERS } from './constants';
+import { BUDGET_TIERS } from './constants';
+import { getLocalizedName } from '@/lib/i18n/locale-utils';
 import type { Control } from 'react-hook-form';
 import type { ProfileFormValues } from '@/lib/validations/profile';
 
@@ -22,6 +24,7 @@ interface BasicInfoTabProps {
 
 export function BasicInfoTab({ control }: BasicInfoTabProps) {
   const t = useTranslations();
+  const locale = useLocale();
 
   return (
     <Card className="overflow-hidden">
@@ -48,9 +51,9 @@ export function BasicInfoTab({ control }: BasicInfoTabProps) {
                     </SelectTrigger>
                   </FormControl>
                   <SelectContent>
-                    {GRADES.map((g) => (
-                      <SelectItem key={g.value} value={g.value}>
-                        {t(g.labelKey)}
+                    {Object.entries(GRADES).map(([value, grade]) => (
+                      <SelectItem key={value} value={value}>
+                        {getLocalizedName(grade.labelZh, grade.label, locale)}
                       </SelectItem>
                     ))}
                   </SelectContent>

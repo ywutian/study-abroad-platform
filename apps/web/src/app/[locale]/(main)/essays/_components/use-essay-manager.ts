@@ -25,6 +25,7 @@ import type {
   OpeningResult,
 } from '@/types/essay';
 import { toast } from 'sonner';
+import type { SaveEssayDraft } from './use-essay-draft';
 
 export function useEssayManager(
   initialSchoolId?: string | null,
@@ -198,10 +199,23 @@ export function useEssayManager(
       data: { title: string; prompt?: string; content: string; essayPromptId?: string };
       silent?: boolean;
     }) => apiClient.put<Essay>(profileRoutes.essay(id), data),
-    onSuccess: (updatedEssay, variables) => {
-      queryClient.invalidateQueries({ queryKey: ['essays'] });
-      setSelectedEssay(updatedEssay);
+    onSuccess: async (updatedEssay, variables) => {
+      // Cancel any older list response before committing the confirmed update.
+      await queryClient.cancelQueries({ queryKey: ['essays'] });
+      queryClient.setQueryData<Essay[]>(['essays'], (current) => {
+        if (!current) return current;
+        const previous = current.find((essay) => essay.id === updatedEssay.id);
+        if (!previous) return current;
+        return [
+          { ...previous, ...updatedEssay },
+          ...current.filter((essay) => essay.id !== updatedEssay.id),
+        ];
+      });
+      setSelectedEssay((selected) =>
+        selected?.id === updatedEssay.id ? { ...selected, ...updatedEssay } : selected
+      );
       if (!variables.silent) {
+        queryClient.invalidateQueries({ queryKey: ['essays'] });
         setIsFormOpen(false);
         essayForm.reset();
         setEssayPromptId(null);
@@ -297,15 +311,10 @@ export function useEssayManager(
     }
   });
 
-  const saveEssay = useCallback(
-    (
-      id: string,
-      data: { title: string; prompt?: string; content: string; essayPromptId?: string },
-      silent = true
-    ) => {
-      updateMutation.mutate({ id, data, silent });
-    },
-    [updateMutation]
+  const { mutateAsync: updateEssay } = updateMutation;
+  const saveEssay = useCallback<SaveEssayDraft>(
+    (id, data) => updateEssay({ id, data, silent: true }),
+    [updateEssay]
   );
 
   const handleReview = (essay: Essay) => {

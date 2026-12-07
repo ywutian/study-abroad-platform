@@ -565,13 +565,6 @@
         "shortDescription": "One concise sentence is enough",
         "schoolSearch": "Search universities"
       },
-      "grades": {
-        "FRESHMAN": "Freshman",
-        "SOPHOMORE": "Sophomore",
-        "JUNIOR": "Junior",
-        "SENIOR": "Senior",
-        "GAP_YEAR": "Gap year"
-      },
       "educationSystems": {
         "AP": "AP",
         "IB": "IB",
@@ -2017,13 +2010,6 @@
       "schoolRemoved": "School removed from list",
       "roundUpdated": "Round updated",
       "saveFailed": "Failed to save, please try again"
-    },
-    "grades": {
-      "freshman": "Freshman",
-      "sophomore": "Sophomore",
-      "junior": "Junior",
-      "senior": "Senior",
-      "gapYear": "Gap Year"
     },
     "budgetTiers": {
       "low": "Under $50k/year",
