@@ -6,6 +6,10 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Badge } from '@/components/ui/badge';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
+import {
+  daysUntilSchoolCalendarDate,
+  formatSchoolCalendarDate,
+} from '@/lib/utils/school-calendar-date';
 import { Calendar, DollarSign, Users, ExternalLink, FileText, Mic } from 'lucide-react';
 import type { TargetSchool } from '../types';
 
@@ -55,11 +59,9 @@ export const SchoolExpandedDetails = memo(function SchoolExpandedDetails({
                 <div className="flex flex-wrap gap-1.5">
                   {school.deadlines.map((dl) => {
                     const deadline = new Date(dl.applicationDeadline);
-                    const daysUntil = Math.ceil(
-                      (deadline.getTime() - Date.now()) / (1000 * 60 * 60 * 24)
-                    );
-                    const isUrgent = daysUntil > 0 && daysUntil <= 30;
-                    const isPast = daysUntil < 0;
+                    const daysUntil = daysUntilSchoolCalendarDate(deadline);
+                    const isUrgent = daysUntil != null && daysUntil > 0 && daysUntil <= 30;
+                    const isPast = daysUntil != null && daysUntil < 0;
                     const isSelected = school.round === dl.round;
                     return (
                       <Badge
@@ -72,10 +74,8 @@ export const SchoolExpandedDetails = memo(function SchoolExpandedDetails({
                         )}
                       >
                         {dl.round}:{' '}
-                        {deadline.toLocaleDateString(locale === 'zh' ? 'zh-CN' : 'en-US', {
-                          month: 'short',
-                          day: 'numeric',
-                        })}
+                        {formatSchoolCalendarDate(deadline, locale, false) ??
+                          t('common.notAvailable')}
                         {dl.interviewRequired && (
                           <Mic
                             className="ml-0.5 inline h-3 w-3"
@@ -123,10 +123,8 @@ export const SchoolExpandedDetails = memo(function SchoolExpandedDetails({
                                 {dl.interviewDeadline && (
                                   <span className="opacity-70">
                                     {' · '}
-                                    {new Date(dl.interviewDeadline).toLocaleDateString(
-                                      locale === 'zh' ? 'zh-CN' : 'en-US',
-                                      { month: 'short', day: 'numeric' }
-                                    )}
+                                    {formatSchoolCalendarDate(dl.interviewDeadline, locale, false) ??
+                                      t('common.notAvailable')}
                                   </span>
                                 )}
                               </span>

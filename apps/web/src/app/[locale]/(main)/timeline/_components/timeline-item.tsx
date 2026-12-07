@@ -1,6 +1,6 @@
 'use client';
 
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import Link from 'next/link';
 import type { TimelineDetail, TimelineStatus } from '@/types/timeline';
@@ -13,6 +13,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { formatSchoolCalendarDate } from '@/lib/utils/school-calendar-date';
 import { TimelineItemDetail } from './timeline-item-detail';
 import {
   SCHOOL_STATUS_OPTIONS,
@@ -64,6 +65,7 @@ export function TimelineItem({
   readOnly = false,
 }: TimelineItemProps) {
   const t = useTranslations('timeline');
+  const locale = useLocale();
   const days = getDaysUntil(tl.deadline);
   const tasks = isExpanded && timelineDetail?.tasks ? timelineDetail.tasks : [];
 
@@ -93,7 +95,7 @@ export function TimelineItem({
           </div>
           <div className="flex items-center gap-3 text-xs text-muted-foreground">
             <span>
-              {t('schoolTimelines.deadline')}: {formatDate(tl.deadline)}
+              {t('schoolTimelines.deadline')}: {formatSchoolCalendarDate(tl.deadline, locale) ?? '-'}
             </span>
             {days !== null && (
               <span

@@ -33,6 +33,10 @@ import {
   isSupplementalFieldSource,
 } from '@/components/features/schools/school-display-utils';
 import { TrustBadge } from '@/components/features/schools/TrustBadge';
+import {
+  daysUntilSchoolCalendarDate,
+  formatSchoolCalendarDate,
+} from '@/lib/utils/school-calendar-date';
 import { SchoolCommunityRatingCard } from './school-community-rating-card';
 import { SchoolRankingsPanel } from './school-rankings-panel';
 import type { SchoolDetail } from './types';
@@ -116,23 +120,6 @@ function normalizeDeadlineRound(round?: string | null): DeadlineKey | undefined 
   return undefined;
 }
 
-function formatDeadlineDate(
-  value: Date | string | null | undefined,
-  locale: string
-): string | undefined {
-  if (!value) return undefined;
-
-  const parsed = typeof value === 'string' ? new Date(value) : value;
-  if (Number.isNaN(parsed.getTime())) return typeof value === 'string' ? value : undefined;
-
-  return new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-US', {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'UTC',
-  }).format(parsed);
-}
-
 function buildDeadlineRows(
   school: SchoolDetail,
   locale: string,
@@ -152,9 +139,6 @@ function buildDeadlineRows(
     }
   }
 
-  // The API stores each calendar date in UTC. Compare it to the visitor's local
-  // calendar day, keeping the entire deadline date marked as open.
-  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
   for (const deadline of school.deadlines ?? []) {
     const key = normalizeDeadlineRound(deadline.round);
     if (!key || !deadline.applicationDeadline) continue;
@@ -165,16 +149,15 @@ function buildDeadlineRows(
     const entryYear =
       deadline.year ??
       resolveApplicationYear(new Date(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
-    const applicationDeadline = formatDeadlineDate(date, locale);
+    const applicationDeadline = formatSchoolCalendarDate(date, locale);
     if (entryYear !== applicationYear || !applicationDeadline) continue;
 
-    const day = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
     rows.set(key, {
       key,
       applicationDeadline,
-      isClosed: day < today,
-      decisionDate: formatDeadlineDate(deadline.decisionDate, locale),
-      financialAidDeadline: formatDeadlineDate(deadline.financialAidDeadline, locale),
+      isClosed: (daysUntilSchoolCalendarDate(date, now) ?? 0) < 0,
+      decisionDate: formatSchoolCalendarDate(deadline.decisionDate, locale),
+      financialAidDeadline: formatSchoolCalendarDate(deadline.financialAidDeadline, locale),
       applicationFee: deadline.applicationFee,
     });
   }
