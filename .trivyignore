@@ -94,6 +94,10 @@ CVE-2025-71330
 # tar@7.5.24 is used by the build tools listed in docs/SECURITY_DEPS.md.
 # Each CVE below is paired with one GHSA in pnpm.auditConfig.ignoreGhsas.
 # Review by 2027-01-06. Remove each pair when a compatible fix is available.
+# GHSA-343g-5v7x-x325
+CVE-2026-140118
+# GHSA-5qxq-cgm8-6j7r
+CVE-2026-140119
 # GHSA-9239-v992-p74f
 CVE-2026-140229
 # GHSA-xm6h-2993-3ch9

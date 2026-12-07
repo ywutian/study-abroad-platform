@@ -142,10 +142,21 @@ The API image built from `759f7522` had local image ID
 Windows WSL receipt `job-87cd39fc89524a088765ff885a16e5b2` verified Prisma
 `5.22.0` in the runner, no `npm`, `npx` or Node `tar`, and zero HIGH or
 CRITICAL Trivy image findings. The lockfile scans of `20ac661f` paired the
-19 entries below in receipt `job-815624f1b9464717b5d093b1a1669328`.
+original 19 entries in receipt `job-815624f1b9464717b5d093b1a1669328`.
+
+The additional [deep-linkpath reservation finding](https://github.com/isaacs/node-tar/security/advisories/GHSA-343g-5v7x-x325)
+and [asynchronous link-target extraction finding](https://github.com/isaacs/node-tar/security/advisories/GHSA-5qxq-cgm8-6j7r)
+require attacker-controlled archives on the same POSIX build-tool paths.
+Their patched major is 8.x. The `18d7c0d1` lockfile retains the same four
+resolved consumers as `20ac661f`, so the recorded 8.1.4 incompatibility and
+production isolation evidence apply. These two paired entries accept the
+remaining build supply-chain risk; they do not claim the package is patched
+or exempt a deployed service or a user-controlled archive path.
 
 | Trivy CVE         | OSV GHSA              | Trigger in a supplied archive                                                 |
 | ----------------- | --------------------- | ----------------------------------------------------------------------------- |
+| `CVE-2026-140118` | `GHSA-343g-5v7x-x325` | Deep link target exhausts memory during async path reservation.               |
+| `CVE-2026-140119` | `GHSA-5qxq-cgm8-6j7r` | Deep symlink linkpath exhausts memory during asynchronous extraction.         |
 | `CVE-2026-140229` | `GHSA-9239-v992-p74f` | Compressed archive bypasses memory-allocation limits.                         |
 | `CVE-2026-140230` | `GHSA-xm6h-2993-3ch9` | Deep symlink target exhausts memory during path reservation.                  |
 | `CVE-2026-140231` | `GHSA-9hmx-4f52-v64x` | Decompression backlog or zero-size entry backlog exhausts memory.             |
