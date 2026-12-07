@@ -141,11 +141,17 @@ export class OpenAIRoutedStream {
   >();
   complete = false;
   private outputBytes = 0;
-  constructor(private readonly request: LLMChatRequest, private readonly outputByteLimit?: number) {}
+  constructor(
+    private readonly request: LLMChatRequest,
+    private readonly outputByteLimit?: number,
+  ) {}
 
   private reserveOutput(value: string): void {
     this.outputBytes += Buffer.byteLength(value, 'utf8');
-    if (this.outputByteLimit !== undefined && this.outputBytes > this.outputByteLimit)
+    if (
+      this.outputByteLimit !== undefined &&
+      this.outputBytes > this.outputByteLimit
+    )
       throw routedError(LLMErrorCode.OUTPUT_LIMIT);
   }
 

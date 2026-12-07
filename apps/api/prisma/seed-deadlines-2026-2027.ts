@@ -41,7 +41,8 @@ export const VERIFIED_FALL_2027_DEADLINES: readonly DeadlineRow[] = [
     nameNorm: 'massachusetts institute of technology',
     status: 'CONFIRMED',
     verifiedAt: '2026-12-06',
-    sourceUrl: 'https://mitadmissions.org/apply/firstyear/deadlines-requirements/',
+    sourceUrl:
+      'https://mitadmissions.org/apply/firstyear/deadlines-requirements/',
     deadlines: { EA: '2026-11-01', RD: '2027-01-04' },
   },
   {
@@ -400,7 +401,9 @@ export async function seedDeadlines20262027(
 
     for (const [round, isoDate] of Object.entries(row.deadlines)) {
       const sourceTag = `WEB_RESEARCH_${row.verifiedAt ?? '2026-05'}:${row.status}`;
-      const notes = [row.notes, `source: ${row.sourceUrl}`].filter(Boolean).join(' | ');
+      const notes = [row.notes, `source: ${row.sourceUrl}`]
+        .filter(Boolean)
+        .join(' | ');
       await prismaClient.schoolDeadline.upsert({
         where: {
           schoolId_year_round: {

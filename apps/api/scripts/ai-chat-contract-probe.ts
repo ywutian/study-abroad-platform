@@ -20,8 +20,14 @@ async function main() {
       ['Synthetic connection check.'],
       15000,
     );
-    console.log(JSON.stringify({ scenario: 'embedding', pass: vectors.length === 1 && vectors[0].length === 1536 }));
-    if (vectors.length !== 1 || vectors[0].length !== 1536) process.exitCode = 1;
+    console.log(
+      JSON.stringify({
+        scenario: 'embedding',
+        pass: vectors.length === 1 && vectors[0].length === 1536,
+      }),
+    );
+    if (vectors.length !== 1 || vectors[0].length !== 1536)
+      process.exitCode = 1;
     return;
   }
   if (!process.env.OPENAI_CHAT_API_KEY)
@@ -31,52 +37,101 @@ async function main() {
     const timer = setTimeout(() => controller.abort(), 30000);
     let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
     try {
-      const response = await fetch(`${process.env.OPENAI_CHAT_BASE_URL}/responses`, {
-        method: 'POST', redirect: 'error', signal: controller.signal,
-        headers: { Authorization: `Bearer ${process.env.OPENAI_CHAT_API_KEY}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: process.env.OPENAI_CHAT_MODEL, stream: true, store: false,
-          instructions: 'Follow the requested output exactly.',
-          input: [{ role: 'user', content: [{ type: 'input_text', text: 'Reply exactly OK.' }] }],
-        }),
-      });
+      const response = await fetch(
+        `${process.env.OPENAI_CHAT_BASE_URL}/responses`,
+        {
+          method: 'POST',
+          redirect: 'error',
+          signal: controller.signal,
+          headers: {
+            Authorization: `Bearer ${process.env.OPENAI_CHAT_API_KEY}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            model: process.env.OPENAI_CHAT_MODEL,
+            stream: true,
+            store: false,
+            instructions: 'Follow the requested output exactly.',
+            input: [
+              {
+                role: 'user',
+                content: [{ type: 'input_text', text: 'Reply exactly OK.' }],
+              },
+            ],
+          }),
+        },
+      );
       if (!response.ok) {
-        console.log(JSON.stringify({ scenario: 'schema', pass: false, httpStatus: response.status }));
-        process.exitCode = 1; return;
+        console.log(
+          JSON.stringify({
+            scenario: 'schema',
+            pass: false,
+            httpStatus: response.status,
+          }),
+        );
+        process.exitCode = 1;
+        return;
       }
       reader = response.body!.getReader();
       const decoder = new TextDecoder();
-      let pending = '', received = 0, complete = false;
+      let pending = '',
+        received = 0,
+        complete = false;
       const seen = new Set<string>();
       while (!complete) {
         const { value, done } = await reader.read();
         received += value?.byteLength ?? 0;
         if (received > 2 * 1024 * 1024) throw Error('SCHEMA_TOO_LARGE');
         pending += decoder.decode(value, { stream: !done });
-        const lines = pending.split('\n'); pending = lines.pop() || '';
+        const lines = pending.split('\n');
+        pending = lines.pop() || '';
         for (const line of lines) {
           if (!line.startsWith('data:')) continue;
           const raw = line.slice(5).trim();
           if (raw === '[DONE]') continue;
           const event = JSON.parse(raw);
           const type = event.type;
-          if (typeof type !== 'string' || !/^[a-z._]+$/.test(type)) throw Error('SCHEMA_INVALID');
+          if (typeof type !== 'string' || !/^[a-z._]+$/.test(type))
+            throw Error('SCHEMA_INVALID');
           if (!seen.has(type)) {
             seen.add(type);
-            console.log(JSON.stringify({ scenario: 'schema', event: type,
-              fields: Object.keys(event).filter((key) => /^[a-z_]+$/.test(key)),
-              hasModel: typeof event.response?.model === 'string', hasUsage: Boolean(event.response?.usage),
-              status: ['completed', 'in_progress', 'queued', 'failed', 'incomplete'].includes(event.response?.status) ? event.response.status : undefined,
-            }));
+            console.log(
+              JSON.stringify({
+                scenario: 'schema',
+                event: type,
+                fields: Object.keys(event).filter((key) =>
+                  /^[a-z_]+$/.test(key),
+                ),
+                hasModel: typeof event.response?.model === 'string',
+                hasUsage: Boolean(event.response?.usage),
+                status: [
+                  'completed',
+                  'in_progress',
+                  'queued',
+                  'failed',
+                  'incomplete',
+                ].includes(event.response?.status)
+                  ? event.response.status
+                  : undefined,
+              }),
+            );
           }
-          if (type === 'response.completed') complete = event.response?.status === 'completed';
-          if (type === 'error' || type === 'response.failed' || type === 'response.incomplete') throw Error('SCHEMA_FAILED');
+          if (type === 'response.completed')
+            complete = event.response?.status === 'completed';
+          if (
+            type === 'error' ||
+            type === 'response.failed' ||
+            type === 'response.incomplete'
+          )
+            throw Error('SCHEMA_FAILED');
         }
         if (done) break;
       }
       console.log(JSON.stringify({ scenario: 'schema', pass: complete }));
       if (!complete) process.exitCode = 1;
     } finally {
-      clearTimeout(timer); controller.abort();
+      clearTimeout(timer);
+      controller.abort();
       void reader?.cancel().catch(() => undefined);
     }
     return;
@@ -94,16 +149,20 @@ async function main() {
     timeoutMs: 30000,
   };
   let failures = 0;
-  const scenarios = [
-    'ordinary',
-    'stream',
-    'structured',
-    'tool',
-  ] as const;
-  const selected = process.env.CHAT_PROBE_SCENARIOS?.split(',') ?? [...scenarios];
-  if (!selected.length || selected.some((scenario) => !scenarios.some((allowed) => allowed === scenario)))
+  const scenarios = ['ordinary', 'stream', 'structured', 'tool'] as const;
+  const selected = process.env.CHAT_PROBE_SCENARIOS?.split(',') ?? [
+    ...scenarios,
+  ];
+  if (
+    !selected.length ||
+    selected.some(
+      (scenario) => !scenarios.some((allowed) => allowed === scenario),
+    )
+  )
     throw Error('PROBE_SCENARIO_INVALID');
-  for (const scenario of scenarios.filter((scenario) => selected.includes(scenario))) {
+  for (const scenario of scenarios.filter((scenario) =>
+    selected.includes(scenario),
+  )) {
     const start = Date.now();
     try {
       let pass = false,
@@ -214,8 +273,18 @@ async function main() {
   if (failures) process.exitCode = 1;
 }
 void main().catch((error) => {
-  console.log(JSON.stringify({ pass: false, reason: error instanceof LLMProviderError ? error.code : 'PROBE_CONFIG_INVALID',
-    ...(error instanceof LLMProviderError ? { httpStatus: error.httpStatus, slug: upstreamErrorSlug(error.message) } : {}),
-  }));
+  console.log(
+    JSON.stringify({
+      pass: false,
+      reason:
+        error instanceof LLMProviderError ? error.code : 'PROBE_CONFIG_INVALID',
+      ...(error instanceof LLMProviderError
+        ? {
+            httpStatus: error.httpStatus,
+            slug: upstreamErrorSlug(error.message),
+          }
+        : {}),
+    }),
+  );
   process.exitCode = 1;
 });

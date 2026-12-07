@@ -802,7 +802,10 @@ describe('SchoolService', () => {
 
       const result = await service.findById('school-123');
 
-      expect(result).toMatchObject({ retentionRate: 97, retentionRateUnit: 'percent' });
+      expect(result).toMatchObject({
+        retentionRate: 97,
+        retentionRateUnit: 'percent',
+      });
     });
 
     it('should keep sourced campus-life grades visible', async () => {

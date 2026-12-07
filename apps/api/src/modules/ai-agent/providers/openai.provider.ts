@@ -294,7 +294,11 @@ export class OpenAIProvider implements ILLMProvider {
   private outputByteLimit(request: LLMChatRequest): number {
     const budget = request.maxTokens ?? 4000;
     if (!Number.isSafeInteger(budget) || budget < 1)
-      throw new LLMProviderError('Invalid output budget', LLMErrorCode.INVALID_REQUEST, false);
+      throw new LLMProviderError(
+        'Invalid output budget',
+        LLMErrorCode.INVALID_REQUEST,
+        false,
+      );
     return Math.min(128 * 1024, budget * 8);
   }
 

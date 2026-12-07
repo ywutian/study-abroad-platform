@@ -11,16 +11,16 @@ workflow"_. The shared values kept drifting because nothing tied them together.
 
 `.github/deploy-config.json` declares the canonical shared constants:
 
-| Key                                  | Value                                                | Used by                                            |
-| ------------------------------------ | ---------------------------------------------------- | -------------------------------------------------- |
-| `vpcConnector`                       | `study-abroad-connector`                             | every `--vpc-connector` flag                       |
-| `artifactRegistry`                   | `study-abroad/api`                                   | every `…-docker.pkg.dev/$PROJECT/<here>` image     |
-| `regionSecret`                       | `GCP_REGION`                                         | every `--region` (via `${{ secrets.GCP_REGION }}`) |
-| `projectSecret`                      | `GCP_PROJECT_ID`                                     | project id                                         |
-| `llm.provider` / `model` / `baseUrl` | `openai` / `gpt-4o-mini` / official OpenAI API       | staging and legacy fallback                        |
+| Key                                  | Value                                                             | Used by                                            |
+| ------------------------------------ | ----------------------------------------------------------------- | -------------------------------------------------- |
+| `vpcConnector`                       | `study-abroad-connector`                                          | every `--vpc-connector` flag                       |
+| `artifactRegistry`                   | `study-abroad/api`                                                | every `…-docker.pkg.dev/$PROJECT/<here>` image     |
+| `regionSecret`                       | `GCP_REGION`                                                      | every `--region` (via `${{ secrets.GCP_REGION }}`) |
+| `projectSecret`                      | `GCP_PROJECT_ID`                                                  | project id                                         |
+| `llm.provider` / `model` / `baseUrl` | `openai` / `gpt-4o-mini` / official OpenAI API                    | staging and legacy fallback                        |
 | `llm.productionChat`                 | `gpt-6-luna` / relay `/openai/v1` / `lumni-relay-api-key:1` / SSE | production chat and domain LLM calls               |
-| `llm.productionEmbeddingBaseUrl`     | existing production endpoint                         | preserve production embedding configuration        |
-| `services.prod` / `services.staging` | `study-abroad-api` / `study-abroad-api-staging`      | `gcloud run deploy` target                         |
+| `llm.productionEmbeddingBaseUrl`     | existing production endpoint                                      | preserve production embedding configuration        |
+| `services.prod` / `services.staging` | `study-abroad-api` / `study-abroad-api-staging`                   | `gcloud run deploy` target                         |
 
 Deploy workflows (`ci.yml`, `deploy-staging.yml`, `preview.yml`,
 `preview-cleanup.yml`, `school-media-backfill.yml`) still inline these values in

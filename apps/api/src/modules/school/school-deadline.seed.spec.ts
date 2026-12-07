@@ -8,7 +8,10 @@ describe('2027 entry deadline seed', () => {
       'princeton university': 'princeton',
       'massachusetts institute of technology': 'mit',
     };
-    const saved = new Map<string, { date: string; source: string; notes: string }>();
+    const saved = new Map<
+      string,
+      { date: string; source: string; notes: string }
+    >();
     const findFirst = jest.fn(({ where }: { where: { nameNorm: string } }) => {
       const id = schools[where.nameNorm];
       return Promise.resolve(id ? { id, name: where.nameNorm } : null);
@@ -49,7 +52,9 @@ describe('2027 entry deadline seed', () => {
     expect(saved.get('stanford:2027:RD')).toMatchObject({
       date: '2027-01-05',
       source: expect.stringMatching(/:CONFIRMED$/),
-      notes: expect.stringContaining('https://admission.stanford.edu/apply/first-year/index.html'),
+      notes: expect.stringContaining(
+        'https://admission.stanford.edu/apply/first-year/index.html',
+      ),
     });
     expect(saved.get('mit:2027:EA')?.date).toBe('2026-11-01');
     expect(saved.get('mit:2027:RD')).toMatchObject({

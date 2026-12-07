@@ -265,7 +265,9 @@ describe('Routed OpenAI transport', () => {
 
   it('does not deliver a buffered tool call after the deadline during a consumer pause', async () => {
     jest.useFakeTimers();
-    fetchMock.mockResolvedValue(response([payload({ content: 'Before deadline' }), ...events(true)]));
+    fetchMock.mockResolvedValue(
+      response([payload({ content: 'Before deadline' }), ...events(true)]),
+    );
     const iterator = provider.chatStream({
       ...request,
       timeoutMs: 10,
@@ -299,9 +301,11 @@ describe('Routed OpenAI transport', () => {
     );
 
     let failure: unknown;
-    const pending = provider.chat({ ...request, timeoutMs: 10 }).catch((error: unknown) => {
-      failure = error;
-    });
+    const pending = provider
+      .chat({ ...request, timeoutMs: 10 })
+      .catch((error: unknown) => {
+        failure = error;
+      });
     try {
       await jest.advanceTimersByTimeAsync(11);
       expect(failure).toMatchObject({

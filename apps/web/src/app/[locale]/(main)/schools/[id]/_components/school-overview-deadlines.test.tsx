@@ -82,9 +82,7 @@ describe('school overview application deadlines', () => {
   it('hydrates across midnight and keeps the deadline open through the visitor’s calendar day', () => {
     vi.setSystemTime(new Date('2027-01-06T00:30:00.000Z'));
     const ui = schoolOverview({
-      deadlines: [
-        { year: 2027, round: 'RD', applicationDeadline: '2027-01-05T23:59:00.000Z' },
-      ],
+      deadlines: [{ year: 2027, round: 'RD', applicationDeadline: '2027-01-05T23:59:00.000Z' }],
     });
     const container = document.createElement('div');
     document.body.appendChild(container);

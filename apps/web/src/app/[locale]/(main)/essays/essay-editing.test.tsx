@@ -108,7 +108,13 @@ describe('essay editing', () => {
     );
     savedEssays = [first, second];
     setAuthFromLogin(
-      { id: 'writer', email: 'writer@example.test', role: 'USER', emailVerified: true, locale: 'en' },
+      {
+        id: 'writer',
+        email: 'writer@example.test',
+        role: 'USER',
+        emailVerified: true,
+        locale: 'en',
+      },
       'session-token'
     );
     vi.mocked(apiClient.get).mockImplementation(async (path) =>
@@ -267,7 +273,9 @@ describe('essay editing', () => {
       renderEssays();
       await waitFor(() => expect(editor()).toHaveValue(first.content));
       if (kind === 'revision') {
-        const tab = screen.getAllByRole('tab', { name: messages.essays.workbench.tabs.versions })[0];
+        const tab = screen.getAllByRole('tab', {
+          name: messages.essays.workbench.tabs.versions,
+        })[0];
         fireEvent.mouseDown(tab, { button: 0, ctrlKey: false });
       }
       const action =

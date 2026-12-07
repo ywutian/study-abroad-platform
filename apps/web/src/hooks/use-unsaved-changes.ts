@@ -50,7 +50,8 @@ export function useUnsavedChanges(hasChanges: boolean, options: UseUnsavedChange
         return;
       }
       const link = event.target.closest<HTMLAnchorElement>('a[href]');
-      if (!link || (link.target && link.target !== '_self') || link.hasAttribute('download')) return;
+      if (!link || (link.target && link.target !== '_self') || link.hasAttribute('download'))
+        return;
 
       const next = new URL(link.href, currentUrl);
       const current = new URL(currentUrl);

@@ -66,11 +66,7 @@ export async function prove(): Promise<void> {
 
   await withPatchedFile(
     MIGRATE,
-    (s) =>
-      s.replace(
-        /SEED_FAIL_HARD_LABELS="[^"]*"/,
-        'SEED_FAIL_HARD_LABELS=" testing-policy "'
-      ),
+    (s) => s.replace(/SEED_FAIL_HARD_LABELS="[^"]*"/, 'SEED_FAIL_HARD_LABELS=" testing-policy "'),
     () => expectFired(runGate(GATE), 'SEED_FAIL_HARD_LABELS does not contain')
   );
 }

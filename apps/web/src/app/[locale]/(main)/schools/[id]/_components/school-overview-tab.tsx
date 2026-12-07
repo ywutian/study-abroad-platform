@@ -152,7 +152,9 @@ function buildDeadlineRows(
 
     const entryYear =
       deadline.year ??
-      resolveApplicationYear(new Date(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+      resolveApplicationYear(
+        new Date(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate())
+      );
     const applicationDeadline = formatSchoolCalendarDate(date, locale);
     if (entryYear !== applicationYear || !applicationDeadline) continue;
 

@@ -56,31 +56,37 @@ export function useEssayDraft(
       const { fields, inFlight, failed, saveAt } = pending;
       if (inFlight || failed || !fields.title.trim() || !fields.content.trim()) continue;
 
-      const timer = setTimeout(() => {
-        setPendingById((current) => ({
-          ...current,
-          [id]: { ...current[id], inFlight: fields },
-        }));
+      const timer = setTimeout(
+        () => {
+          setPendingById((current) => ({
+            ...current,
+            [id]: { ...current[id], inFlight: fields },
+          }));
 
-        const settle = (saved: boolean) => {
-          setPendingById((current) => {
-            const latest = current[id];
-            if (latest?.inFlight !== fields) return current;
+          const settle = (saved: boolean) => {
+            setPendingById((current) => {
+              const latest = current[id];
+              if (latest?.inFlight !== fields) return current;
 
-            // Keep anything typed while this request was in flight.
-            if (latest.fields !== fields) {
-              return { ...current, [id]: { ...latest, inFlight: undefined } };
-            }
-            if (!saved) {
-              return { ...current, [id]: { ...latest, inFlight: undefined, failed: true } };
-            }
-            const remaining = { ...current };
-            delete remaining[id];
-            return remaining;
-          });
-        };
-        void save(id, fields).then(() => settle(true), () => settle(false));
-      }, Math.max(0, saveAt - Date.now()));
+              // Keep anything typed while this request was in flight.
+              if (latest.fields !== fields) {
+                return { ...current, [id]: { ...latest, inFlight: undefined } };
+              }
+              if (!saved) {
+                return { ...current, [id]: { ...latest, inFlight: undefined, failed: true } };
+              }
+              const remaining = { ...current };
+              delete remaining[id];
+              return remaining;
+            });
+          };
+          void save(id, fields).then(
+            () => settle(true),
+            () => settle(false)
+          );
+        },
+        Math.max(0, saveAt - Date.now())
+      );
       timers.push(timer);
     }
 

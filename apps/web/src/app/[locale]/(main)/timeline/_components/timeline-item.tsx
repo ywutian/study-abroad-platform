@@ -98,7 +98,8 @@ export function TimelineItem({
           </div>
           <div className="flex items-center gap-3 text-xs text-muted-foreground">
             <span>
-              {t('schoolTimelines.deadline')}: {formatSchoolCalendarDate(tl.deadline, locale) ?? '-'}
+              {t('schoolTimelines.deadline')}:{' '}
+              {formatSchoolCalendarDate(tl.deadline, locale) ?? '-'}
             </span>
             {days !== null && (
               <span

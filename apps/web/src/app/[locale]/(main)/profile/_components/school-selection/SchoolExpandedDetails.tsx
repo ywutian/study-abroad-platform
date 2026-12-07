@@ -61,9 +61,7 @@ export const SchoolExpandedDetails = memo(function SchoolExpandedDetails({
                 <div className="flex flex-wrap gap-1.5">
                   {school.deadlines.map((dl) => {
                     const deadline = new Date(dl.applicationDeadline);
-                    const daysUntil = isHydrated
-                      ? daysUntilSchoolCalendarDate(deadline)
-                      : null;
+                    const daysUntil = isHydrated ? daysUntilSchoolCalendarDate(deadline) : null;
                     const isUrgent = daysUntil != null && daysUntil > 0 && daysUntil <= 30;
                     const isPast = daysUntil != null && daysUntil < 0;
                     const isSelected = school.round === dl.round;
@@ -127,8 +125,11 @@ export const SchoolExpandedDetails = memo(function SchoolExpandedDetails({
                                 {dl.interviewDeadline && (
                                   <span className="opacity-70">
                                     {' · '}
-                                    {formatSchoolCalendarDate(dl.interviewDeadline, locale, false) ??
-                                      t('common.notAvailable')}
+                                    {formatSchoolCalendarDate(
+                                      dl.interviewDeadline,
+                                      locale,
+                                      false
+                                    ) ?? t('common.notAvailable')}
                                   </span>
                                 )}
                               </span>
