@@ -2,9 +2,10 @@ import type { PrismaClient } from '@prisma/client';
 import { seedDeadlines20262027 } from '../../../prisma/seed-deadlines-2026-2027';
 
 describe('2027 entry deadline seed', () => {
-  it('writes officially confirmed Stanford and MIT deadlines with source evidence', async () => {
+  it('writes only the selected official Stanford and MIT deadlines with source evidence', async () => {
     const schools: Record<string, string> = {
       'stanford university': 'stanford',
+      'princeton university': 'princeton',
       'massachusetts institute of technology': 'mit',
     };
     const saved = new Map<string, { date: string; source: string; notes: string }>();
@@ -38,7 +39,10 @@ describe('2027 entry deadline seed', () => {
       schoolDeadline: { upsert },
     } as unknown as PrismaClient;
 
-    await seedDeadlines20262027(prisma);
+    await seedDeadlines20262027(prisma, [
+      'Stanford University',
+      'Massachusetts Institute of Technology',
+    ]);
 
     expect(saved.size).toBe(4);
     expect(saved.get('stanford:2027:REA')?.date).toBe('2026-11-01');

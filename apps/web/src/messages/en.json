@@ -6757,7 +6757,9 @@
       "rd": "RD Regular Decision",
       "decision": "Decision",
       "financialAid": "Financial aid",
-      "noData": "No deadline information available"
+      "noData": "No deadline information available",
+      "closed": "Closed",
+      "currentCycleUnavailable": "Current-cycle deadlines unavailable"
     },
     "requirements": {
       "title": "Requirements",
