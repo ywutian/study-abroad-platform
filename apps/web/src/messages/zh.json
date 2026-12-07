@@ -6730,7 +6730,9 @@
       "rd": "RD 常规申请",
       "decision": "放榜",
       "financialAid": "资助截止",
-      "noData": "暂无截止日期信息"
+      "noData": "暂无截止日期信息",
+      "closed": "已截止",
+      "currentCycleUnavailable": "暂无当前申请季的截止日期"
     },
     "requirements": {
       "title": "申请要求",

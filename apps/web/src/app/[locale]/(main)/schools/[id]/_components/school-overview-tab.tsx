@@ -2,7 +2,11 @@
 
 import type { ReactNode } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
-import { DATA_SOURCE_LABELS, type SchoolFieldSource } from '@study-abroad/shared';
+import {
+  DATA_SOURCE_LABELS,
+  resolveApplicationYear,
+  type SchoolFieldSource,
+} from '@study-abroad/shared';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { IconFrame, InlineIcon } from '@/components/ui/icon-frame';
@@ -84,10 +88,10 @@ function EmptyCardState({ message }: { message: string }) {
 }
 
 type DeadlineKey = 'rea' | 'ea' | 'ed' | 'ed2' | 'rd';
-type DeadlineMap = Partial<Record<DeadlineKey, string>>;
 type DeadlineRow = {
   key: DeadlineKey;
   applicationDeadline: string;
+  isClosed?: boolean;
   decisionDate?: string;
   financialAidDeadline?: string;
   applicationFee?: number | null;
@@ -112,70 +116,73 @@ function normalizeDeadlineRound(round?: string | null): DeadlineKey | undefined 
   return undefined;
 }
 
-function formatDeadlineDate(value: string | null | undefined, locale: string): string | undefined {
+function formatDeadlineDate(
+  value: Date | string | null | undefined,
+  locale: string
+): string | undefined {
   if (!value) return undefined;
 
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return value;
+  const parsed = typeof value === 'string' ? new Date(value) : value;
+  if (Number.isNaN(parsed.getTime())) return typeof value === 'string' ? value : undefined;
 
   return new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-US', {
     year: 'numeric',
     month: 'short',
     day: 'numeric',
+    timeZone: 'UTC',
   }).format(parsed);
 }
 
-function buildDeadlineMap(school: SchoolDetail, locale: string): DeadlineMap {
-  const deadlines: DeadlineMap = {};
-  const metadataDeadlines = school.metadata?.deadlines ?? {};
-
-  for (const key of DEADLINE_KEYS) {
-    const value = metadataDeadlines[key];
-    if (typeof value === 'string' && value.trim()) {
-      deadlines[key] = value.trim();
-    }
-  }
-
-  for (const deadline of school.deadlines ?? []) {
-    const key = normalizeDeadlineRound(deadline.round);
-    const value = formatDeadlineDate(deadline.applicationDeadline, locale);
-    if (key && value) {
-      deadlines[key] = value;
-    }
-  }
-
-  return deadlines;
-}
-
-function buildDeadlineRows(school: SchoolDetail, locale: string): DeadlineRow[] {
+function buildDeadlineRows(
+  school: SchoolDetail,
+  locale: string,
+  now: Date,
+  applicationYear: number,
+  applicationCycle: string
+): DeadlineRow[] {
   const rows = new Map<DeadlineKey, DeadlineRow>();
-  const metadataDeadlines = school.metadata?.deadlines ?? {};
+  const metadataCycle = school.metadata?.applicationCycle?.trim().replace(/\s*[-–]\s*/, '-');
 
-  for (const key of DEADLINE_KEYS) {
-    const value = metadataDeadlines[key];
-    if (typeof value === 'string' && value.trim()) {
-      rows.set(key, {
-        key,
-        applicationDeadline: value.trim(),
-      });
+  if (metadataCycle === applicationCycle) {
+    for (const key of DEADLINE_KEYS) {
+      const value = school.metadata?.deadlines?.[key];
+      if (typeof value === 'string' && value.trim()) {
+        rows.set(key, { key, applicationDeadline: value.trim() });
+      }
     }
   }
 
+  // The API stores each calendar date in UTC. Compare it to the visitor's local
+  // calendar day, keeping the entire deadline date marked as open.
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
   for (const deadline of school.deadlines ?? []) {
     const key = normalizeDeadlineRound(deadline.round);
-    const applicationDeadline = formatDeadlineDate(deadline.applicationDeadline, locale);
-    if (!key || !applicationDeadline) continue;
+    if (!key || !deadline.applicationDeadline) continue;
 
+    const date = new Date(deadline.applicationDeadline);
+    if (Number.isNaN(date.getTime())) continue;
+
+    const entryYear =
+      deadline.year ??
+      resolveApplicationYear(new Date(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+    const applicationDeadline = formatDeadlineDate(date, locale);
+    if (entryYear !== applicationYear || !applicationDeadline) continue;
+
+    const day = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
     rows.set(key, {
       key,
       applicationDeadline,
+      isClosed: day < today,
       decisionDate: formatDeadlineDate(deadline.decisionDate, locale),
       financialAidDeadline: formatDeadlineDate(deadline.financialAidDeadline, locale),
       applicationFee: deadline.applicationFee,
     });
   }
 
-  return DEADLINE_KEYS.map((key) => rows.get(key)).filter(Boolean) as DeadlineRow[];
+  return DEADLINE_KEYS.flatMap((key) => {
+    const row = rows.get(key);
+    return row ? [row] : [];
+  });
 }
 
 function getFieldSourceUrl(source: SchoolFieldSource | undefined, school: SchoolDetail) {
@@ -328,8 +335,12 @@ export function SchoolOverviewTab({ school }: SchoolOverviewTabProps) {
   const testingPolicyT = useTranslations('applicationAnalysis.policy.testing');
   const locale = useLocale();
 
-  const deadlines = buildDeadlineMap(school, locale);
-  const deadlineRows = buildDeadlineRows(school, locale);
+  const now = new Date();
+  const applicationYear = resolveApplicationYear(now);
+  const applicationCycle = `${applicationYear - 1}-${applicationYear}`;
+  const deadlineRows = buildDeadlineRows(school, locale, now, applicationYear, applicationCycle);
+  const hasPublishedDeadlines =
+    !!school.deadlines?.length || Object.values(school.metadata?.deadlines ?? {}).some(Boolean);
 
   const fmtCurrency = (value?: number | null) =>
     value != null ? `$${value.toLocaleString()}` : tc('notAvailable');
@@ -938,7 +949,7 @@ export function SchoolOverviewTab({ school }: SchoolOverviewTabProps) {
               {t('school.deadlines.title')}
             </CardTitle>
             <CardDescription>
-              {school.metadata?.applicationCycle || '2025-2026'} {t('school.deadlines.cycle')}
+              {applicationCycle} {t('school.deadlines.cycle')}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -962,7 +973,12 @@ export function SchoolOverviewTab({ school }: SchoolOverviewTabProps) {
                         </Badge>
                         <span>{t(`school.deadlines.${deadline.key}`)}</span>
                       </div>
-                      <span className="font-semibold">{deadline.applicationDeadline}</span>
+                      <div className="flex min-w-0 flex-wrap items-center justify-end gap-2 text-right">
+                        <span className="font-semibold">{deadline.applicationDeadline}</span>
+                        {deadline.isClosed && (
+                          <Badge variant="secondary">{t('school.deadlines.closed')}</Badge>
+                        )}
+                      </div>
                     </div>
                     {(deadline.decisionDate ||
                       deadline.financialAidDeadline ||
@@ -989,9 +1005,15 @@ export function SchoolOverviewTab({ school }: SchoolOverviewTabProps) {
                   </div>
                 </div>
               ))
-            ) : Object.keys(deadlines).length === 0 ? (
-              <EmptyCardState message={t('school.deadlines.noData')} />
-            ) : null}
+            ) : (
+              <EmptyCardState
+                message={
+                  hasPublishedDeadlines
+                    ? t('school.deadlines.currentCycleUnavailable')
+                    : t('school.deadlines.noData')
+                }
+              />
+            )}
           </CardContent>
         </Card>
 

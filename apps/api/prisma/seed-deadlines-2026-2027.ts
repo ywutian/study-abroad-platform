@@ -5,10 +5,9 @@
  * the **fall-entry year**, i.e. an applicant submitting in fall 2026 to
  * enroll in fall 2027 has year = 2027.
  *
- * Source: 2026-05-14 web-research pass. ~50 Top schools covered.
- *   - 9 schools are CONFIRMED (school's own page already lists 2026-2027 dates)
- *   - 41 schools are TENTATIVE_BASED_ON_PRIOR_YEAR (most schools refresh
- *     dates in August; year-over-year drift is typically ≤ 1-2 days).
+ * Initial source: 2026-05-14 web research. Some schools are confirmed by
+ * their admissions offices. Others are tentative based on the prior year.
+ * Later checks record the official source and verification date.
  *
  * The `source` column on each row reflects this so the admin UI can
  * surface "awaiting school confirmation" badges.
@@ -16,9 +15,11 @@
  * Idempotent — re-running upserts on (schoolId, year, round).
  *
  * Run standalone:
- *   npx tsx apps/api/prisma/seed-deadlines-2026-2027.ts
+ *   pnpm --filter api exec tsx prisma/seed-deadlines-2026-2027.ts
+ * To apply only specific schools, pass a --school option for each exact name.
  */
 
+import { parseArgs } from 'node:util';
 import { PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
@@ -33,10 +34,25 @@ interface DeadlineRow {
   /** Map of round → ISO date `YYYY-MM-DD`. */
   deadlines: Record<string, string>;
   notes?: string;
+  verifiedAt?: string;
 }
 
 export const DEADLINE_SEEDS_2026_2027: ReadonlyArray<DeadlineRow> = [
   // ── CONFIRMED ─────────────────────────────────────────────────────────
+  {
+    nameNorm: 'massachusetts institute of technology',
+    status: 'CONFIRMED',
+    verifiedAt: '2026-12-06',
+    sourceUrl: 'https://mitadmissions.org/apply/firstyear/deadlines-requirements/',
+    deadlines: { EA: '2026-11-01', RD: '2027-01-04' },
+  },
+  {
+    nameNorm: 'stanford university',
+    status: 'CONFIRMED',
+    verifiedAt: '2026-12-06',
+    sourceUrl: 'https://admission.stanford.edu/apply/first-year/index.html',
+    deadlines: { REA: '2026-11-01', RD: '2027-01-05' },
+  },
   {
     nameNorm: 'princeton university',
     status: 'CONFIRMED',
@@ -98,25 +114,11 @@ export const DEADLINE_SEEDS_2026_2027: ReadonlyArray<DeadlineRow> = [
 
   // ── TENTATIVE (most schools refresh in August) ────────────────────────
   {
-    nameNorm: 'massachusetts institute of technology',
-    status: 'TENTATIVE_BASED_ON_PRIOR_YEAR',
-    sourceUrl:
-      'https://mitadmissions.org/apply/firstyear/deadlines-requirements/',
-    deadlines: { EA: '2026-11-01', RD: '2027-01-05' },
-  },
-  {
     nameNorm: 'harvard university',
     status: 'TENTATIVE_BASED_ON_PRIOR_YEAR',
     sourceUrl:
       'https://college.harvard.edu/admissions/apply/application-deadlines',
     deadlines: { REA: '2026-11-01', RD: '2027-01-01' },
-  },
-  {
-    nameNorm: 'stanford university',
-    status: 'TENTATIVE_BASED_ON_PRIOR_YEAR',
-    sourceUrl:
-      'https://admission.stanford.edu/apply/first-year/decision_process.html',
-    deadlines: { REA: '2026-11-01', RD: '2027-01-05' },
   },
   {
     nameNorm: 'yale university',
@@ -366,12 +368,24 @@ export const DEADLINE_SEEDS_2026_2027: ReadonlyArray<DeadlineRow> = [
 ];
 
 export async function seedDeadlines20262027(
-  prismaClient: PrismaClient = prisma,
+  prismaClient: Pick<PrismaClient, 'school' | 'schoolDeadline'> = prisma,
+  schoolNames?: readonly string[],
 ): Promise<{ upserted: number; notFound: string[] }> {
   let upserted = 0;
   const notFound: string[] = [];
 
-  for (const row of DEADLINE_SEEDS_2026_2027) {
+  const seeds = schoolNames
+    ? schoolNames.map((name) => {
+        const nameNorm = name.trim().toLowerCase();
+        const row = DEADLINE_SEEDS_2026_2027.find(
+          (item) => item.nameNorm === nameNorm,
+        );
+        if (!row) throw new Error(`No 2026–2027 deadline seed for ${name}`);
+        return row;
+      })
+    : DEADLINE_SEEDS_2026_2027;
+
+  for (const row of seeds) {
     const school = await prismaClient.school.findFirst({
       where: { nameNorm: row.nameNorm },
       select: { id: true, name: true },
@@ -382,7 +396,8 @@ export async function seedDeadlines20262027(
     }
 
     for (const [round, isoDate] of Object.entries(row.deadlines)) {
-      const sourceTag = `WEB_RESEARCH_2026-05:${row.status}`;
+      const sourceTag = `WEB_RESEARCH_${row.verifiedAt ?? '2026-05'}:${row.status}`;
+      const notes = [row.notes, `source: ${row.sourceUrl}`].filter(Boolean).join(' | ');
       await prismaClient.schoolDeadline.upsert({
         where: {
           schoolId_year_round: {
@@ -397,16 +412,12 @@ export async function seedDeadlines20262027(
           round,
           applicationDeadline: new Date(`${isoDate}T23:59:00Z`),
           source: sourceTag,
-          notes: row.notes
-            ? `${row.notes} | source: ${row.sourceUrl}`
-            : `source: ${row.sourceUrl}`,
+          notes,
         },
         update: {
           applicationDeadline: new Date(`${isoDate}T23:59:00Z`),
           source: sourceTag,
-          notes: row.notes
-            ? `${row.notes} | source: ${row.sourceUrl}`
-            : `source: ${row.sourceUrl}`,
+          notes,
         },
       });
       upserted++;
@@ -420,10 +431,22 @@ async function main() {
   console.log(
     `📅 Seeding SchoolDeadline rows for the ${CYCLE_YEAR - 1}-${CYCLE_YEAR} application cycle...\n`,
   );
-  const { upserted, notFound } = await seedDeadlines20262027();
-  console.log(
-    `✅ Upserted ${upserted} deadline row(s) across ${DEADLINE_SEEDS_2026_2027.length} schools`,
-  );
+  const { values } = parseArgs({
+    options: { school: { type: 'string', multiple: true } },
+  });
+  const schools = values.school && [
+    ...new Set(values.school.map((name) => name.trim().toLowerCase())),
+  ];
+  const { upserted, notFound } = schools
+    ? await prisma.$transaction(async (tx) => {
+        const result = await seedDeadlines20262027(tx, schools);
+        if (result.notFound.length > 0) {
+          throw new Error(`Schools not found: ${result.notFound.join(', ')}`);
+        }
+        return result;
+      })
+    : await seedDeadlines20262027();
+  console.log(`✅ Upserted ${upserted} deadline row(s)`);
   if (notFound.length > 0) {
     console.warn(
       `⚠ ${notFound.length} school(s) not found in DB — skipped:`,
@@ -434,10 +457,9 @@ async function main() {
 
 if (require.main === module) {
   main()
-    .then(() => process.exit(0))
     .catch((err) => {
       console.error('❌ Seed failed:', err);
-      process.exit(1);
+      process.exitCode = 1;
     })
     .finally(() => prisma.$disconnect());
 }
